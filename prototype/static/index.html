@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RunFlex Prototype</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">RunFlex <span class="tag">coaching prototype · rule engine only, no LLM</span></div>
+    <div class="clock">
+      <span id="goal"></span>
+      <span id="now"></span>
+      <button id="next-day" class="ghost">Next day ▸</button>
+    </div>
+  </header>
+  <div id="error" class="error" hidden></div>
+  <main class="layout">
+    <aside class="col-left">
+      <section class="card" id="scenario-card"></section>
+      <section class="card" id="briefing-card"></section>
+      <section class="card" id="proposal-card"></section>
+      <section class="card" id="checkin-card"></section>
+    </aside>
+    <section class="col-right">
+      <section class="card" id="plan-card"></section>
+      <div class="two">
+        <section class="card" id="tasks-card"></section>
+        <section class="card" id="log-card"></section>
+      </div>
+      <section class="card" id="calendar-card"></section>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
