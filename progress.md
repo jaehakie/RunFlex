@@ -18,6 +18,20 @@ These were decided by the project owner.
 | Calendar changes | Replay prebuilt scenarios. No calendar editing UI. |
 | UI language | Korean and English, switchable. |
 
+## Reference material
+
+[docs/running-training-references.md](docs/running-training-references.md) summarizes the research collected for the coaching rules. It answers the earlier question about which sources the rules should follow. The proposed design was drafted separately and has been checked against it.
+
+| Reference conclusion | Proposed design |
+| --- | --- |
+| No fixed 10% weekly increase rule | Same. Not adopted. |
+| Warn when a moved long run is 10% or more longer than the longest run of the past 30 days | The engine never proposes such a run. A runner's edit that crosses the line gets a warning and is not blocked. |
+| ACWR is a monitoring metric and not a hard constraint | Not computed in Milestone 1. |
+| Guide intensity with pace or heart rate together with the talk test and RPE | Differs. The proposal uses perceived effort only. See the open questions. |
+| A high share of easy running | The sample week will be mostly easy running. |
+
+Both documents rely on abstracts and search result summaries. Full texts have not been read. The reference document names the papers to check first.
+
 ## Proposed design (awaiting approval)
 
 ### Approach
@@ -78,7 +92,7 @@ Each scenario is a fixture that the UI replays and the automated tests run.
 | --- | --- | --- |
 | Spacing of hard sessions (long run, tempo, intervals) | Never on consecutive days | Hard/easy principle; 48 to 72 hours of recovery |
 | Long runs per week | One | Coaching convention |
-| No cramming of missed volume | Never propose a run more than 10% longer than the longest run of the past 30 days | 2025 observational study of about 5,200 runners |
+| No cramming of missed volume | Never propose a run more than 10% longer than the longest run of the past 30 days. Warn if the runner's edit crosses that line. | 2025 observational study of about 5,200 runners |
 | Long run at 25–30% of weekly volume | Show a note; do not block | Daniels guideline |
 | 10% weekly distance increase cap | Not adopted | 2022 review found weak support |
 | Minimum workout length | 20-minute easy run; suggest rest below that | Assumption (secondary sources only) |
@@ -86,6 +100,8 @@ Each scenario is a fixture that the UI replays and the automated tests run.
 | Taper | Outside Milestone 1; recorded for later | Meta-analysis: two weeks with volume reduced 41–60% |
 
 The long-run share is a note and not a blocking rule because plans with three or four runs a week often put 40–50% of weekly volume in the long run. Blocking would flag the sample week itself.
+
+The basis column comes from search result summaries, not full texts. The search returned a PMC link that appears to be the 2025 cohort study, which the reference document lists as unconfirmed. The link has not been opened to verify it.
 
 ### Outside Milestone 1
 
@@ -97,7 +113,7 @@ The long-run share is a note and not a blocking rule because plans with three or
 
 These came from the first round of questions. They are built into the proposed design and need review with it.
 
-- The runner profile and sample week use fictional values. Intensity is expressed as perceived effort, since the goal is to finish.
+- The runner profile and sample week use fictional values. Intensity is expressed as perceived effort, since the goal is to finish. The reference document recommends a different approach; see the open questions.
 - Rescheduling stays within the week. No periodized plan through race day is generated.
 - Free time inside preferred training windows counts as confirmed. Free time outside them, or under a tentative event, needs confirmation.
 - The buffer is one user setting, 15 minutes by default.
@@ -111,6 +127,7 @@ Needed before approving the Milestone 1 design:
 
 1. Is the proposed design acceptable, or which parts should change?
 2. Are the two assumed values acceptable: a 20-minute minimum workout and a 90-minute minimum for the fueling rehearsal?
+3. How should Milestone 1 guide intensity? The reference document recommends pace or heart rate together with the talk test and RPE. The proposal uses perceived effort only.
 
 Deferred to later milestones:
 
