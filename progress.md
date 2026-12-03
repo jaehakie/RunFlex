@@ -1,8 +1,22 @@
 # RunFlex progress
 
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-03
 
-**Phase:** Design for Milestone 1. No code has been written. The design below is proposed and has not been approved yet.
+**Phase:** Building Milestone 1. The project owner asked for the build, so implementation started from the design below. The scheduling and rule logic is done and tested. The state engine, sample scenarios, screens, and PWA assets are still in progress.
+
+## Implementation status
+
+| Part | Status |
+| --- | --- |
+| Project setup (Vite, React, TypeScript, Vitest, PWA plugin) | Done |
+| `src/core/time.ts`: time zones, local dates, interval math | Done, tested |
+| `src/core/workouts.ts`: workout types, buffer split, workout structure | Done, tested |
+| `src/core/slots.ts`: free time, confirmed and candidate slots, placement search | Done, tested |
+| `src/core/rules.ts`: training rule validation | Done, tested |
+| `src/core/tasks.ts`: race preparation task status | Done, tested |
+| `src/core/planner.ts`: proposal drafting after a calendar change | Done, tested |
+| State engine: apply, dismiss, edit, rest, answer, replace outdated proposals | In progress |
+| Daily briefing, sample scenarios, Korean and English text, screens, PWA icons | Not started |
 
 ## Confirmed decisions
 
@@ -32,7 +46,7 @@ These were decided by the project owner.
 
 Both documents rely on abstracts and search result summaries. Full texts have not been read. The reference document names the papers to check first.
 
-## Proposed design (awaiting approval)
+## Milestone 1 design
 
 ### Approach
 
@@ -121,9 +135,19 @@ These came from the first round of questions. They are built into the proposed d
 - Editing a proposal changes time and duration only. A dismissed proposal leaves a conflict marker and does not alert again.
 - Race preparation tasks come from a predefined list. Runners cannot add their own in Milestone 1.
 
+These were added while building the planner:
+
+- The buffer is split into a third before the run and the rest after it: 5 minutes of preparation and 10 minutes of cleanup for a 15-minute buffer.
+- A moved hard session never lands on a day next to another hard session. It may swap days with an easy run.
+- A long run with no full-length slot is shortened, down to 60 minutes, and dropped below that. A race preparation task reopens when the long run becomes shorter than the task needs.
+- A tempo or interval session that cannot move becomes an easy run in the confirmed time left on its day, or is dropped.
+- Easy runs stay on their day, shortened to at least 20 minutes if needed, or become a rest day. They are not pushed onto another day.
+- When today's hard session moves away, a short easy run is suggested in the confirmed time left today.
+- All suggested times sit on a 5-minute grid.
+
 ## Open questions
 
-Needed before approving the Milestone 1 design:
+Still open. The build uses the proposed values until these are answered:
 
 1. Is the proposed design acceptable, or which parts should change?
 2. Are the two assumed values acceptable: a 20-minute minimum workout and a 90-minute minimum for the fueling rehearsal?
@@ -139,9 +163,9 @@ Deferred to later milestones:
 
 ## Next steps
 
-1. Approve or revise the proposed design.
-2. Write the Milestone 1 spec.
-3. Write the implementation plan, then build.
+1. Finish the state engine and the daily briefing.
+2. Add the sample scenarios, the Korean and English text, and the screens.
+3. Add the PWA icons and check the production build.
 
 ## Sources
 
