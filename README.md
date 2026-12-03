@@ -21,4 +21,17 @@ A general-purpose assistant with calendar access can also suggest training. RunF
 
 The language model is planned to interpret calendar context and workout feedback and explain the recommendation. Scheduling and training rules would check the available time, completed workouts, and workout constraints before a proposed change is shown.
 
-**Project status:** Planning. See [plan.md](plan.md) for the coaching features, agent design, development milestones, and evaluation plan.
+## Run the prototype
+
+The Milestone 1 prototype is a PWA that runs on a sample calendar with a fictional runner. It needs Node.js 22.12 or later.
+
+```sh
+npm install
+npm run dev      # start the app
+npm test         # run the tests
+npm run build    # build the PWA into dist/
+```
+
+Open the **Simulate** tab, pick a scenario, and play its calendar changes one at a time. The **Today** tab shows the briefing and any suggested update. The interface is available in Korean and English.
+
+**Project status:** Milestone 1 prototype. See [plan.md](plan.md) for the coaching features, agent design, development milestones, and evaluation plan, and [progress.md](progress.md) for decisions, assumptions, and open questions.

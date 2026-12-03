@@ -2,21 +2,25 @@
 
 **Last updated:** 2026-12-03
 
-**Phase:** Building Milestone 1. The project owner asked for the build, so implementation started from the design below. The scheduling and rule logic is done and tested. The state engine, sample scenarios, screens, and PWA assets are still in progress.
+**Phase:** Milestone 1 prototype built and waiting for review. The open questions below are still unanswered, so the build uses the proposed values.
 
 ## Implementation status
 
-| Part | Status |
+All parts of the Milestone 1 design are built. `npm test` runs 141 tests and `npm run build` produces the PWA.
+
+| Part | Where |
 | --- | --- |
-| Project setup (Vite, React, TypeScript, Vitest, PWA plugin) | Done |
-| `src/core/time.ts`: time zones, local dates, interval math | Done, tested |
-| `src/core/workouts.ts`: workout types, buffer split, workout structure | Done, tested |
-| `src/core/slots.ts`: free time, confirmed and candidate slots, placement search | Done, tested |
-| `src/core/rules.ts`: training rule validation | Done, tested |
-| `src/core/tasks.ts`: race preparation task status | Done, tested |
-| `src/core/planner.ts`: proposal drafting after a calendar change | Done, tested |
-| State engine: apply, dismiss, edit, rest, answer, replace outdated proposals | In progress |
-| Daily briefing, sample scenarios, Korean and English text, screens, PWA icons | Not started |
+| Time zones, local dates, interval math | `src/core/time.ts` |
+| Workout types, buffer split, workout structure | `src/core/workouts.ts` |
+| Free time, confirmed and candidate slots, placement search | `src/core/slots.ts` |
+| Training rule validation | `src/core/rules.ts` |
+| Race preparation task status | `src/core/tasks.ts` |
+| Proposal drafting after a calendar change | `src/core/planner.ts` |
+| State engine: apply, dismiss, review, edit, rest today, answers, buffer changes, replacing outdated proposals | `src/core/engine.ts` |
+| Daily briefing | `src/core/briefing.ts` |
+| Sample runner, week, calendar and scenarios | `src/data/scenarios.ts` |
+| Screens and Korean and English text | `src/ui/` |
+| PWA manifest, service worker, icons | `vite.config.ts`, `public/`, `scripts/generate-icons.mjs` |
 
 ## Confirmed decisions
 
@@ -92,13 +96,13 @@ Two tasks are tied to the long run: the fueling rehearsal and the late-long-run 
 
 Each scenario is a fixture that the UI replays and the automated tests run.
 
-| Scenario | Expected behavior |
+| Scenario | What happens |
 | --- | --- |
-| Earlier meeting | Fit a 25-minute easy run and a 15-minute buffer in a 40-minute window. Move the long run and fueling rehearsal to Sunday and ask for confirmation. |
-| Exam week | Several workouts are affected at once. |
-| Lost weekend slot while traveling | No slot for the long run, so the task stays open. Times use the local time zone. |
-| Two changes affecting the same task | The first proposal is replaced and the task is preserved. |
-| Change that does not affect the plan | No alert. |
+| Meeting moved earlier | Saturday 14:20. The capstone meeting moves into the long run slot. RunFlex suggests a 25-minute easy run with a 15-minute buffer in the 40 minutes left, moves the long run and both tasks to Sunday 15:30, and asks whether the tentative study group is happening. Two more Sunday changes replace the proposal twice while the tasks stay with the long run. A last change that touches nothing raises no new alert. |
+| Exam week | Monday. Exams and a review session block three training evenings. Tempo and easy runs move to the morning; the intervals land at 17:05 on Thursday with a question because that time is outside the usual windows. A change that does not touch the plan keeps the proposal. When the Thursday study group moves, the intervals go back to the morning. |
+| Lost weekend while traveling | Friday in Seoul, weekend in Sydney. A field trip takes the weekend: the long run is dropped, both tasks stay open, and the Sunday easy run moves, all in Sydney time. When the Sunday trip is shortened, the long run comes back with its tasks. |
+
+The "unexpectedly difficult workout" evaluation case needs workout check-ins and moves to Milestone 2.
 
 ### Default training rules
 
@@ -163,9 +167,8 @@ Deferred to later milestones:
 
 ## Next steps
 
-1. Finish the state engine and the daily briefing.
-2. Add the sample scenarios, the Korean and English text, and the screens.
-3. Add the PWA icons and check the production build.
+1. Review the prototype and answer the open questions.
+2. Design Milestone 2: persistence and the workout check-in.
 
 ## Sources
 
