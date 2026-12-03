@@ -1,0 +1,340 @@
+import { findConflicts, planChanges, sameWorkout, type Conflict, type Question, type Reason } from './planner'
+import { validatePlan, type Violation } from './rules'
+import { todayIndex } from './slots'
+import { MIN, zonedToInstant, type Instant } from './time'
+import type {
+  Answers,
+  CalendarEvent,
+  LocalizedText,
+  PlanContext,
+  PlanDay,
+  PrepTask,
+  Profile,
+  Settings,
+  Workout,
+} from './types'
+
+export type EventOp =
+  | { op: 'add'; event: CalendarEvent }
+  | { op: 'move'; id: string; start: Instant; end: Instant }
+  | { op: 'remove'; id: string }
+  | { op: 'set-status'; id: string; status: CalendarEvent['status'] }
+
+/** One calendar change the simulation can play. */
+export interface ScenarioStep {
+  id: string
+  title: LocalizedText
+  ops: EventOp[]
+  /** The clock moves to this time before the change arrives. */
+  now?: Instant
+}
+
+export interface Scenario {
+  id: string
+  title: LocalizedText
+  summary: LocalizedText
+  now: Instant
+  days: PlanDay[]
+  profile: Profile
+  events: CalendarEvent[]
+  workouts: Workout[]
+  tasks: PrepTask[]
+  steps: ScenarioStep[]
+}
+
+export type ChangeKind = 'move' | 'resize' | 'move-resize' | 'convert' | 'drop' | 'restore' | 'add'
+
+export interface Change {
+  workoutId: string
+  kind: ChangeKind
+  before: Workout | null
+  after: Workout
+  reason: Reason
+}
+
+export interface Proposal {
+  id: string
+  /** Identifies the content, so a recalculation that lands on the same plan keeps the proposal. */
+  signature: string
+  workouts: Workout[]
+  reasons: Record<string, Reason>
+  questions: Question[]
+  changes: Change[]
+  violations: Violation[]
+  edited: boolean
+}
+
+export type Notice =
+  | 'new-proposal'
+  | 'proposal-replaced'
+  | 'proposal-unchanged'
+  | 'proposal-updated'
+  | 'proposal-withdrawn'
+  | 'plan-still-valid'
+  | 'still-dismissed'
+  | 'applied'
+  | 'dismissed'
+
+export interface AppState {
+  scenario: Scenario
+  /** Number of scenario steps played so far. */
+  stepIndex: number
+  now: Instant
+  events: CalendarEvent[]
+  settings: Settings
+  answers: Answers
+  /** The plan the runner accepted. It changes only through `apply`. */
+  plan: { workouts: Workout[]; version: number }
+  tasks: PrepTask[]
+  pending: Proposal | null
+  /** Signature of the proposal the runner dismissed, so the same one is not raised again. */
+  dismissed: string | null
+  /** Accepted runs that a busy event overlaps. Non-empty after a dismissal. */
+  conflicts: Conflict[]
+  notice: Notice | null
+  seq: number
+}
+
+export type Action =
+  | { type: 'play-step' }
+  | { type: 'reset' }
+  | { type: 'apply' }
+  | { type: 'dismiss' }
+  | { type: 'review' }
+  | { type: 'answer'; questionId: string; free: boolean }
+  | { type: 'edit'; workoutId: string; startMin?: number; durationMin?: number }
+  | { type: 'rest-today' }
+  | { type: 'set-buffer'; bufferMin: number }
+
+export const DEFAULT_SETTINGS: Settings = { bufferMin: 15 }
+
+export function contextOf(s: Pick<AppState, 'now' | 'scenario' | 'events' | 'settings' | 'answers'>): PlanContext {
+  return {
+    now: s.now,
+    days: s.scenario.days,
+    events: s.events,
+    profile: s.scenario.profile,
+    settings: s.settings,
+    answers: s.answers,
+  }
+}
+
+/** Runs that ended before the scenario starts count as completed; check-ins arrive in Milestone 2. */
+function completePast(workouts: Workout[], now: Instant): Workout[] {
+  return workouts.map((w) =>
+    w.status === 'planned' && w.start !== null && w.start + w.durationMin * MIN <= now ? { ...w, status: 'completed' } : { ...w },
+  )
+}
+
+export function initState(scenario: Scenario, settings: Settings = DEFAULT_SETTINGS): AppState {
+  const base: AppState = {
+    scenario,
+    stepIndex: 0,
+    now: scenario.now,
+    events: scenario.events.map((e) => ({ ...e })),
+    settings,
+    answers: { events: {}, ranges: [] },
+    plan: { workouts: completePast(scenario.workouts, scenario.now), version: 0 },
+    tasks: scenario.tasks,
+    pending: null,
+    dismissed: null,
+    conflicts: [],
+    notice: null,
+    seq: 0,
+  }
+  const evaluated = evaluate(base)
+  return { ...evaluated, notice: evaluated.pending ? 'new-proposal' : null }
+}
+
+function signatureOf(workouts: Workout[], questions: Question[]): string {
+  const plan = workouts.map((w) => [w.id, w.type, w.durationMin, w.dayId, w.start, w.status].join('|'))
+  return JSON.stringify([plan, questions.map((q) => q.id)])
+}
+
+function kindOf(before: Workout | null, after: Workout): ChangeKind {
+  if (!before) return 'add'
+  if (after.status === 'dropped') return 'drop'
+  if (before.status === 'dropped') return 'restore'
+  if (before.type !== after.type) return 'convert'
+  const moved = before.start !== after.start
+  const resized = before.durationMin !== after.durationMin
+  if (moved && resized) return 'move-resize'
+  return moved ? 'move' : 'resize'
+}
+
+function changesOf(base: Workout[], workouts: Workout[], reasons: Record<string, Reason>): Change[] {
+  const changes: Change[] = []
+  for (const after of workouts) {
+    const before = base.find((w) => w.id === after.id) ?? null
+    if (before && sameWorkout(before, after)) continue
+    if (!before && after.status === 'dropped') continue
+    changes.push({
+      workoutId: after.id,
+      kind: kindOf(before, after),
+      before,
+      after,
+      reason: reasons[after.id] ?? { code: 'conflict' },
+    })
+  }
+  const when = (c: Change) => c.after.start ?? c.before?.start ?? Number.MAX_SAFE_INTEGER
+  return changes.sort((a, b) => when(a) - when(b))
+}
+
+function buildProposal(
+  s: AppState,
+  workouts: Workout[],
+  reasons: Record<string, Reason>,
+  questions: Question[],
+  edited: boolean,
+): Proposal {
+  const ctx = contextOf(s)
+  return {
+    id: `p${s.seq + 1}`,
+    signature: signatureOf(workouts, questions),
+    workouts,
+    reasons,
+    questions,
+    changes: changesOf(s.plan.workouts, workouts, reasons),
+    violations: validatePlan(ctx, workouts, s.plan.workouts, edited ? 'edit' : 'engine'),
+    edited,
+  }
+}
+
+/** Rechecks the accepted plan against the current calendar and settles the pending proposal. */
+function evaluate(s: AppState): AppState {
+  const ctx = contextOf(s)
+  const conflicts = findConflicts(ctx, s.plan.workouts)
+  const draft = planChanges(ctx, s.plan.workouts, s.tasks)
+
+  if (!draft) {
+    const notice: Notice = s.pending ? 'proposal-withdrawn' : 'plan-still-valid'
+    return { ...s, conflicts, pending: null, dismissed: null, notice }
+  }
+
+  const signature = signatureOf(draft.workouts, draft.questions)
+  if (s.dismissed === signature) return { ...s, conflicts, pending: null, notice: 'still-dismissed' }
+  if (s.pending && s.pending.signature === signature) return { ...s, conflicts, notice: 'proposal-unchanged' }
+
+  const proposal = buildProposal(s, draft.workouts, draft.reasons, draft.questions, false)
+  return {
+    ...s,
+    conflicts,
+    pending: proposal,
+    dismissed: null,
+    seq: s.seq + 1,
+    notice: s.pending ? 'proposal-replaced' : 'new-proposal',
+  }
+}
+
+function applyOps(events: CalendarEvent[], ops: EventOp[]): CalendarEvent[] {
+  let next = events.map((e) => ({ ...e }))
+  for (const op of ops) {
+    if (op.op === 'add') next.push({ ...op.event })
+    else if (op.op === 'remove') next = next.filter((e) => e.id !== op.id)
+    else if (op.op === 'move') next = next.map((e) => (e.id === op.id ? { ...e, start: op.start, end: op.end } : e))
+    else next = next.map((e) => (e.id === op.id ? { ...e, status: op.status } : e))
+  }
+  return next
+}
+
+/** Answers about an event no longer hold once the event itself changes. */
+function forgetAnswers(answers: Answers, ops: EventOp[]): Answers {
+  const touched = new Set(ops.map((op) => (op.op === 'add' ? op.event.id : op.id)))
+  const events = Object.fromEntries(Object.entries(answers.events).filter(([id]) => !touched.has(id)))
+  return { events, ranges: answers.ranges }
+}
+
+function editProposal(s: AppState, p: Proposal, update: (w: Workout) => Workout, reason: Reason, workoutIds: string[]): AppState {
+  const workouts = p.workouts.map((w) => (workoutIds.includes(w.id) ? update({ ...w }) : w))
+  const reasons = { ...p.reasons }
+  for (const id of workoutIds) reasons[id] = reason
+  const questions = p.questions.filter((q) => !workoutIds.includes(q.workoutId))
+  const proposal = buildProposal(s, workouts, reasons, questions, true)
+  return { ...s, pending: { ...proposal, id: p.id }, notice: 'proposal-updated' }
+}
+
+export function reduce(s: AppState, action: Action): AppState {
+  switch (action.type) {
+    case 'play-step': {
+      const step = s.scenario.steps[s.stepIndex]
+      if (!step) return s
+      const next: AppState = {
+        ...s,
+        stepIndex: s.stepIndex + 1,
+        now: step.now ?? s.now,
+        events: applyOps(s.events, step.ops),
+        answers: forgetAnswers(s.answers, step.ops),
+      }
+      if (step.now !== undefined) next.plan = { ...s.plan, workouts: completePast(s.plan.workouts, step.now) }
+      return evaluate(next)
+    }
+
+    case 'reset':
+      return initState(s.scenario, s.settings)
+
+    case 'apply': {
+      const p = s.pending
+      if (!p || p.questions.length > 0 || p.violations.some((v) => v.severity === 'block')) return s
+      const plan = { workouts: p.workouts, version: s.plan.version + 1 }
+      const conflicts = findConflicts(contextOf(s), plan.workouts)
+      return { ...s, plan, conflicts, pending: null, dismissed: null, notice: 'applied' }
+    }
+
+    case 'dismiss':
+      if (!s.pending) return s
+      return { ...s, pending: null, dismissed: s.pending.signature, notice: 'dismissed' }
+
+    case 'review': {
+      const reviewed = evaluate({ ...s, dismissed: null, pending: null })
+      return reviewed.pending ? { ...reviewed, notice: 'new-proposal' } : reviewed
+    }
+
+    case 'answer': {
+      const q = s.pending?.questions.find((x) => x.id === action.questionId)
+      if (!q) return s
+      const answers: Answers =
+        q.kind === 'tentative-event'
+          ? { ...s.answers, events: { ...s.answers.events, [q.eventId]: action.free ? 'free' : 'busy' } }
+          : { ...s.answers, ranges: [...s.answers.ranges, { interval: q.block, free: action.free }] }
+      const next = evaluate({ ...s, answers })
+      return next.notice === 'proposal-replaced' ? { ...next, notice: 'proposal-updated' } : next
+    }
+
+    case 'edit': {
+      const p = s.pending
+      const target = p?.workouts.find((w) => w.id === action.workoutId)
+      if (!p || !target || target.dayId === null) return s
+      const day = s.scenario.days.find((d) => d.id === target.dayId)!
+      return editProposal(
+        s,
+        p,
+        (w) => ({
+          ...w,
+          start: action.startMin === undefined ? w.start : zonedToInstant(day.id, action.startMin, day.zone),
+          durationMin: action.durationMin ?? w.durationMin,
+        }),
+        { code: 'user-edit' },
+        [target.id],
+      )
+    }
+
+    case 'rest-today': {
+      const day = s.scenario.days[todayIndex(contextOf(s))]
+      if (!day) return s
+      const source = s.pending?.workouts ?? s.plan.workouts
+      const ids = source
+        .filter((w) => w.dayId === day.id && w.status === 'planned' && w.start !== null && w.start >= s.now)
+        .map((w) => w.id)
+      if (ids.length === 0) return s
+      const p = s.pending ?? { ...buildProposal(s, s.plan.workouts, {}, [], true), id: `p${s.seq + 1}` }
+      const next = editProposal(s, p, (x) => ({ ...x, status: 'dropped', start: null, dayId: null }), { code: 'rest-chosen' }, ids)
+      return s.pending ? next : { ...next, seq: s.seq + 1, notice: 'new-proposal' }
+    }
+
+    case 'set-buffer': {
+      const bufferMin = Math.max(0, Math.round(action.bufferMin / 5) * 5)
+      return evaluate({ ...s, settings: { ...s.settings, bufferMin }, pending: null, dismissed: null })
+    }
+  }
+}
+

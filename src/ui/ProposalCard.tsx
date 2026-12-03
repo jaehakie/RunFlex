@@ -1,0 +1,163 @@
+import { useState } from 'react'
+import type { Change } from '../core/engine'
+import { MIN_RUN_MIN } from '../core/rules'
+import { todayIndex } from '../core/slots'
+import { taskStatus } from '../core/tasks'
+import { formatHM, minutesOfDay, parseHM } from '../core/time'
+import { contextOf } from '../core/engine'
+import type { Ui } from './App'
+import { changeLabel, eventTitle, range, reasonText, violationText, workoutWhen, zoneOfDay } from './describe'
+
+export function ProposalCard({ ui }: { ui: Ui }) {
+  const { state, dispatch, lang, t } = ui
+  const p = state.pending!
+  const [editing, setEditing] = useState<string | null>(null)
+
+  const today = state.scenario.days[todayIndex(contextOf(state))]
+  const canRest = p.workouts.some(
+    (w) => w.dayId === today?.id && w.status === 'planned' && w.start !== null && w.start >= state.now,
+  )
+  const blocking = p.violations.filter((v) => v.severity === 'block')
+  const applyHint = p.questions.length > 0 ? t.proposal.answerFirst : blocking.length > 0 ? t.proposal.fixFirst : null
+
+  return (
+    <section className="card proposal" aria-labelledby="proposal-title">
+      <div className="card-head">
+        <h2 id="proposal-title">{t.proposal.title}</h2>
+        {p.edited && <span className="pill">{t.proposal.edited}</span>}
+      </div>
+      <p className="muted">{t.proposal.intro}</p>
+
+      <ul className="changes">
+        {p.changes.map((c) => (
+          <ChangeRow key={c.workoutId} ui={ui} change={c} editing={editing === c.workoutId} onEdit={setEditing} />
+        ))}
+      </ul>
+
+      {p.violations.length > 0 && (
+        <ul className="violations">
+          {p.violations.map((v, i) => (
+            <li key={`${v.code}-${v.workoutId}-${i}`} className={v.severity}>
+              {violationText(state, lang, v)}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {p.questions.map((q) => {
+        const r = range(state, q.dayId, q.block)
+        const tentative = q.kind === 'tentative-event'
+        return (
+          <div key={q.id} className="question">
+            <p className="question-label">{t.proposal.question}</p>
+            <p>{tentative ? t.proposal.askTentative(eventTitle(state, lang, q.eventId), r) : t.proposal.askOutside(r)}</p>
+            <div className="row">
+              <button type="button" onClick={() => dispatch({ type: 'answer', questionId: q.id, free: true })}>
+                {tentative ? t.proposal.tentativeFree : t.proposal.outsideYes}
+              </button>
+              <button type="button" onClick={() => dispatch({ type: 'answer', questionId: q.id, free: false })}>
+                {tentative ? t.proposal.tentativeBusy : t.proposal.outsideNo}
+              </button>
+            </div>
+          </div>
+        )
+      })}
+
+      {state.tasks.length > 0 && (
+        <div className="task-effects">
+          <h3>{t.proposal.taskEffect}</h3>
+          <ul>
+            {state.tasks.map((task) => {
+              const status = taskStatus(task, p.workouts)
+              const carrier = p.workouts.find((w) => w.id === task.workoutId)
+              const whenText = carrier ? workoutWhen(state, lang, carrier) : ''
+              return (
+                <li key={task.id} className={`task-${status}`}>
+                  <strong>{t.tasks.kind[task.kind]}</strong> {t.tasks.status[status](whenText)}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+
+      <div className="actions">
+        <button type="button" className="primary" disabled={applyHint !== null} onClick={() => dispatch({ type: 'apply' })}>
+          {t.proposal.apply}
+        </button>
+        {canRest && (
+          <button type="button" onClick={() => dispatch({ type: 'rest-today' })}>
+            {t.proposal.rest}
+          </button>
+        )}
+        <button type="button" onClick={() => dispatch({ type: 'dismiss' })}>
+          {t.proposal.dismiss}
+        </button>
+      </div>
+      {applyHint && <p className="muted small">{applyHint}</p>}
+    </section>
+  )
+}
+
+function ChangeRow({ ui, change: c, editing, onEdit }: { ui: Ui; change: Change; editing: boolean; onEdit: (id: string | null) => void }) {
+  const { state, dispatch, lang, t } = ui
+  const type = c.after.status === 'dropped' && c.before ? c.before.type : c.after.type
+  const editable = c.after.status === 'planned' && c.after.start !== null && c.after.dayId !== null
+  const zone = editable ? zoneOfDay(state, c.after.dayId!) : ''
+  const durations: number[] = []
+  for (let d = MIN_RUN_MIN; d <= Math.max(c.after.plannedDurationMin, c.after.durationMin) + 15; d += 5) durations.push(d)
+
+  return (
+    <li className={`change change-${c.kind}`}>
+      <div className="change-head">
+        <span className={`badge type-${type}`}>{t.workout[type]}</span>
+        <span className="change-kind">{changeLabel(lang, c)}</span>
+      </div>
+      <div className="change-times">
+        {c.before && <span className="before">{workoutWhen(state, lang, c.before)}</span>}
+        {c.before && <span aria-hidden="true"> → </span>}
+        <span className="after">{c.after.status === 'dropped' ? t.week.dropped : workoutWhen(state, lang, c.after)}</span>
+      </div>
+      <p className="reason">{reasonText(state, lang, c.reason)}</p>
+
+      {editable && !editing && (
+        <button type="button" className="link" onClick={() => onEdit(c.workoutId)}>
+          {t.proposal.edit}
+        </button>
+      )}
+      {editable && editing && (
+        <div className="editor">
+          <label>
+            {t.proposal.start}
+            <input
+              type="time"
+              step={300}
+              value={formatHM(minutesOfDay(c.after.start!, zone))}
+              onChange={(e) => {
+                if (/^\d{2}:\d{2}$/.test(e.target.value)) {
+                  dispatch({ type: 'edit', workoutId: c.workoutId, startMin: parseHM(e.target.value) })
+                }
+              }}
+            />
+          </label>
+          <label>
+            {t.proposal.length}
+            <select
+              value={c.after.durationMin}
+              onChange={(e) => dispatch({ type: 'edit', workoutId: c.workoutId, durationMin: Number(e.target.value) })}
+            >
+              {durations.map((d) => (
+                <option key={d} value={d}>
+                  {t.min(d)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="link" onClick={() => onEdit(null)}>
+            {t.proposal.done}
+          </button>
+        </div>
+      )}
+    </li>
+  )
+}

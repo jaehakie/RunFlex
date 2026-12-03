@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest'
+import { briefingOf } from '../core/briefing'
+import { contextOf, initState, reduce, type Action, type AppState } from '../core/engine'
+import { validatePlan } from '../core/rules'
+import { taskStatus } from '../core/tasks'
+import { formatHM, minutesOfDay, overlaps } from '../core/time'
+import { workoutBlock } from '../core/workouts'
+import { scenarios } from './scenarios'
+
+const byId = (id: string) => scenarios.find((s) => s.id === id)!
+const run = (state: AppState, ...actions: Action[]) => actions.reduce(reduce, state)
+const play: Action = { type: 'play-step' }
+
+/** Day and local time of a workout in the pending proposal, for readable assertions. */
+function where(s: AppState, id: string): string {
+  const w = s.pending!.workouts.find((x) => x.id === id)!
+  if (w.status === 'dropped') return 'dropped'
+  const zone = s.scenario.days.find((d) => d.id === w.dayId)!.zone
+  return `${w.dayId} ${formatHM(minutesOfDay(w.start!, zone))} ${w.type} ${w.durationMin}`
+}
+
+const tasksOf = (s: AppState, source: 'pending' | 'plan') =>
+  s.tasks.map((t) => taskStatus(t, source === 'pending' ? s.pending!.workouts : s.plan.workouts))
+
+describe.each(scenarios.map((s) => [s.id, s] as const))('scenario %s', (_id, scenario) => {
+  it('starts with a valid plan and no proposal', () => {
+    const s = initState(scenario)
+    expect(s.pending).toBeNull()
+    expect(validatePlan(contextOf(s), s.plan.workouts, s.plan.workouts, 'engine')).toEqual([])
+  })
+
+  it('only proposes plans that pass the rules and keep runs clear of busy events', () => {
+    let s = initState(scenario)
+    for (let i = 0; i < scenario.steps.length; i++) {
+      s = reduce(s, play)
+      if (!s.pending) continue
+      const ctx = contextOf(s)
+      expect(s.pending.violations, `step ${i + 1}`).toEqual([])
+      for (const w of s.pending.workouts) {
+        const block = workoutBlock(w, s.settings)
+        if (!block || w.status !== 'planned' || w.start! < s.now) continue
+        for (const e of ctx.events) {
+          if (e.status === 'busy') expect(overlaps(block, e), `step ${i + 1}: ${w.id} and ${e.id}`).toBe(false)
+        }
+      }
+      // Completed runs never change.
+      for (const before of s.plan.workouts.filter((w) => w.status === 'completed')) {
+        expect(s.pending.workouts.find((w) => w.id === before.id)).toEqual(before)
+      }
+    }
+  })
+})
+
+describe('earlier meeting', () => {
+  const start = initState(byId('earlier-meeting'))
+
+  it('briefs the long run at 15:30 with both race preparation tasks', () => {
+    const b = briefingOf(start)
+    expect(b.status).toBe('run')
+    expect(b.today?.workout.id).toBe('sat-long')
+    expect(b.today?.tasks.map((t) => t.id)).toEqual(['fueling', 'late-check'])
+  })
+
+  it('offers 25 easy minutes today and moves the long run to Sunday, asking about the study group', () => {
+    const s = reduce(start, play)
+    expect(s.notice).toBe('new-proposal')
+    expect(where(s, 'sun-easy')).toBe('2026-12-12 14:25 easy 25')
+    expect(where(s, 'sat-long')).toBe('2026-12-13 15:30 long 100')
+    expect(s.pending!.questions).toMatchObject([{ kind: 'tentative-event', eventId: 'study-group' }])
+    expect(tasksOf(s, 'pending')).toEqual(['scheduled', 'scheduled'])
+  })
+
+  it('carries the long run and its tasks through two more Sunday changes', () => {
+    const second = run(start, play, play)
+    expect(second.notice).toBe('proposal-replaced')
+    expect(where(second, 'sat-long')).toBe('2026-12-13 12:10 long 100')
+    expect(second.pending!.questions).toMatchObject([{ kind: 'outside-preferred', workoutId: 'sat-long' }])
+
+    const third = reduce(second, play)
+    expect(third.notice).toBe('proposal-replaced')
+    expect(where(third, 'sat-long')).toBe('2026-12-13 09:10 long 100')
+    expect(third.pending!.questions).toEqual([])
+    expect(tasksOf(third, 'pending')).toEqual(['scheduled', 'scheduled'])
+    expect(third.plan.version).toBe(0)
+  })
+
+  it('does not raise a new alert for a change that leaves the proposal as it is', () => {
+    const fourth = run(start, play, play, play, play)
+    expect(fourth.notice).toBe('proposal-unchanged')
+  })
+
+  it('applies once, after approval', () => {
+    const applied = run(start, play, play, play, { type: 'apply' })
+    expect(applied.plan.version).toBe(1)
+    expect(applied.pending).toBeNull()
+    const quiet = reduce(applied, play)
+    expect(quiet.notice).toBe('plan-still-valid')
+    expect(quiet.plan).toEqual(applied.plan)
+  })
+})
+
+describe('exam week', () => {
+  const start = initState(byId('exam-week'))
+
+  it('moves every blocked session to free time around the exams', () => {
+    const s = reduce(start, play)
+    expect(where(s, 'tue-tempo')).toBe('2026-12-08 07:05 tempo 45')
+    expect(where(s, 'wed-easy')).toBe('2026-12-09 07:10 easy 40')
+    expect(where(s, 'thu-intervals')).toBe('2026-12-10 17:05 intervals 45')
+    expect(s.pending!.questions).toMatchObject([{ kind: 'outside-preferred', workoutId: 'thu-intervals' }])
+  })
+
+  it('turns the intervals into an easy run or rest when the runner rules out that time', () => {
+    const asked = reduce(start, play)
+    const answered = reduce(asked, { type: 'answer', questionId: asked.pending!.questions[0]!.id, free: false })
+    expect(where(answered, 'thu-intervals')).toBe('dropped')
+    expect(answered.pending!.questions).toEqual([])
+  })
+
+  it('keeps the proposal when office hours do not touch it', () => {
+    expect(run(start, play, play).notice).toBe('proposal-unchanged')
+  })
+
+  it('puts the intervals back in the morning when the study group moves', () => {
+    const s = run(start, play, play, play)
+    expect(s.notice).toBe('proposal-replaced')
+    expect(where(s, 'thu-intervals')).toBe('2026-12-10 07:05 intervals 45')
+    expect(s.pending!.questions).toEqual([])
+  })
+})
+
+describe('travel weekend', () => {
+  const start = initState(byId('travel-weekend'))
+
+  it('drops the long run, keeps the tasks open, and moves the Sunday run, in Sydney time', () => {
+    const s = reduce(start, play)
+    expect(where(s, 'sat-long')).toBe('dropped')
+    expect(where(s, 'sun-easy')).toBe('2026-12-13 17:05 easy 40')
+    expect(tasksOf(s, 'pending')).toEqual(['open', 'open'])
+  })
+
+  it('brings the long run back when Sunday frees up after the change was applied', () => {
+    const applied = run(start, play, { type: 'apply' })
+    expect(briefingOf(applied).tasks.map((t) => t.status)).toEqual(['open', 'open'])
+
+    const s = reduce(applied, play)
+    expect(s.notice).toBe('new-proposal')
+    expect(where(s, 'sat-long')).toBe('2026-12-13 15:30 long 100')
+    expect(s.pending!.reasons['sat-long']).toEqual({ code: 'opportunity' })
+    expect(tasksOf(s, 'pending')).toEqual(['scheduled', 'scheduled'])
+  })
+})
