@@ -38,11 +38,11 @@ describe('App', () => {
     expect(within(proposal).getAllByText(/Sun 13 Dec 15:30 · 100 min/)).toHaveLength(3)
     expect(within(proposal).getByText(/Sat 12 Dec 14:25 · 25 min/)).toBeTruthy()
 
-    const apply = within(proposal).getByRole('button', { name: 'Apply' }) as HTMLButtonElement
+    const apply = within(proposal).getByRole('button', { name: 'Use this plan' }) as HTMLButtonElement
     expect(apply.disabled).toBe(true)
 
     await user.click(within(proposal).getByRole('button', { name: 'Not happening, I’m free' }))
-    await user.click(within(screen.getByRole('region', { name: 'Suggested update' })).getByRole('button', { name: 'Apply' }))
+    await user.click(within(screen.getByRole('region', { name: 'Suggested update' })).getByRole('button', { name: 'Use this plan' }))
 
     expect(screen.queryByRole('region', { name: 'Suggested update' })).toBeNull()
     expect(screen.getByRole('status').textContent).toContain('Plan updated')
@@ -56,7 +56,7 @@ describe('App', () => {
     await user.click(tab('Simulate'))
     await user.click(screen.getByRole('button', { name: 'Play next change' }))
     await user.click(tab('Today'))
-    await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+    await user.click(screen.getByRole('button', { name: 'Keep current plan' }))
 
     expect(screen.getByText(/now overlaps “Capstone team meeting”/)).toBeTruthy()
     await user.click(tab('Week'))
@@ -74,16 +74,16 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Play next change' }))
     await user.click(tab('Today'))
     const longRun = screen.getByRole('region', { name: 'Suggested update' }).querySelector('.change-move')!
-    await user.click(within(longRun as HTMLElement).getByRole('button', { name: 'Edit' }))
+    await user.click(within(longRun as HTMLElement).getByRole('button', { name: 'Edit time or length' }))
     await user.selectOptions(screen.getByLabelText('Minutes'), '95')
     await user.click(screen.getByRole('button', { name: 'Not happening, I’m free' }))
 
     await user.click(screen.getByRole('button', { name: '한국어' }))
     expect(screen.getByText('대구마라톤까지 71일')).toBeTruthy()
     expect(tab('시뮬레이션')).toBeTruthy()
-    expect((screen.getByLabelText('시간(분)') as HTMLSelectElement).value).toBe('95')
-    expect((screen.getByRole('button', { name: '적용' }) as HTMLButtonElement).disabled).toBe(false)
-    expect(screen.queryByText('답변이 필요합니다')).toBeNull()
+    expect((screen.getByLabelText('운동 길이(분)') as HTMLSelectElement).value).toBe('95')
+    expect((screen.getByRole('button', { name: '이 계획으로 바꾸기' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByText('이때 달릴 수 있는지 확인해요')).toBeNull()
   })
 
   it('does not announce an unchanged proposal again', async () => {

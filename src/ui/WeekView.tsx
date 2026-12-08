@@ -1,3 +1,4 @@
+import { CalendarDays } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { contextOf } from '../core/engine'
 import { todayIndex } from '../core/slots'
@@ -16,9 +17,13 @@ export function WeekView({ ui }: { ui: Ui }) {
 
   return (
     <div className="stack">
-      <section className="card">
-        <h2>{t.week.title}</h2>
-        {proposed && <p className="muted small">{t.week.showing}</p>}
+      <header className="page-heading feature-heading week-heading">
+        <div className="section-icon sage"><CalendarDays size={23} aria-hidden="true" /></div>
+        <h1>{t.week.title}</h1>
+        <p className="muted">{fmtDay(state.scenario.days[0]!.id, lang)} – {fmtDay(state.scenario.days.at(-1)!.id, lang)}</p>
+      </header>
+      <section className="calendar-section" aria-label={t.week.title}>
+        {proposed && <p className="calendar-note">{t.week.showing}</p>}
         <ol className="days">
           {state.scenario.days.map((day, i) => {
             const zone = zoneOfDay(state, day.id)
@@ -83,7 +88,7 @@ export function WeekView({ ui }: { ui: Ui }) {
 
             const restDay = accepted.length === 0 && incoming.length === 0
             return (
-              <li key={day.id} className={`day${i === today ? ' is-today' : ''}${i < today ? ' is-past' : ''}`}>
+              <li key={day.id} className={`day card${i === today ? ' is-today' : ''}`}>
                 <div className="day-head">
                   <span className="day-name">{fmtDay(day.id, lang)}</span>
                   {zone !== homeZone && <span className="pill">{t.localTime(cityOf(zone, lang))}</span>}
@@ -95,7 +100,7 @@ export function WeekView({ ui }: { ui: Ui }) {
           })}
         </ol>
         {!state.pending && (state.conflicts.length > 0 || state.dismissed) && (
-          <button type="button" onClick={() => dispatch({ type: 'review' })}>{t.today.review}</button>
+          <button className="review-week" type="button" onClick={() => dispatch({ type: 'review' })}>{t.today.review}</button>
         )}
       </section>
       <TaskCard ui={ui} />

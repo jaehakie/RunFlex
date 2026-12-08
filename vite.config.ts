@@ -7,13 +7,13 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'runflex-runner.webp'],
       manifest: {
         name: 'RunFlex',
         short_name: 'RunFlex',
         description: 'A running coach that adjusts your training when your calendar changes.',
-        theme_color: '#0f766e',
-        background_color: '#f6f7f5',
+        theme_color: '#e2f3e9',
+        background_color: '#f6faf7',
         display: 'standalone',
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },

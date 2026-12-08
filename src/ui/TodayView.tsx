@@ -1,3 +1,5 @@
+import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, Clock3, Flag, Moon } from 'lucide-react'
+import { useRef } from 'react'
 import { briefingOf } from '../core/briefing'
 import { sameWorkout } from '../core/planner'
 import { LONG_SHARE_GUIDE, longRunShare } from '../core/rules'
@@ -10,159 +12,177 @@ import { TaskCard } from './TaskCard'
 
 export function TodayView({ ui }: { ui: Ui }) {
   const { state, dispatch, lang, t } = ui
+  const details = useRef<HTMLDetailsElement>(null)
   const accepted = briefingOf(state)
   const preview = state.pending ? briefingOf(state, state.pending.workouts) : null
-  const a = accepted.today?.workout
-  const p = preview?.today?.workout
-  const todayChanged = preview && (a && p ? !sameWorkout(a, p) : a !== p)
+  const acceptedRun = accepted.today?.workout
+  const proposedRun = preview?.today?.workout
+  const todayChanged = preview && (acceptedRun && proposedRun ? !sameWorkout(acceptedRun, proposedRun) : acceptedRun !== proposedRun)
   const b = todayChanged ? preview : accepted
+  const run = b.today
   const reasons = state.pending?.reasons ?? {}
   const restReason = Object.values(reasons).find((r) => r.code === 'rest-chosen')
-  const reason = p ? reasons[p.id] : restReason ?? (a && reasons[a.id])
+  const reason = proposedRun ? reasons[proposedRun.id] : restReason ?? (acceptedRun && reasons[acceptedRun.id])
   const zone = b.day?.zone ?? state.scenario.profile.homeZone
   const homeZone = state.scenario.profile.homeZone
   const share = longRunShare(state.plan.workouts)
   const upcoming = state.plan.workouts
     .filter((w) => w.status === 'planned' && w.start !== null && w.start >= state.now && w.dayId !== b.day?.id)
     .sort((a, c) => a.start! - c.start!)
+  const { doneCount, totalCount, doneMin, totalMin } = accepted.week
 
   return (
-    <div className="stack">
-      <section className="hero">
+    <div className="stack today-layout">
+      <div className="page-heading">
         <p className="hero-date">
+          <CalendarDays size={16} aria-hidden="true" />
           {fmtDay(localDate(state.now, zone), lang)} · {t.now} {fmtTime(state.now, zone)}
           {zone !== homeZone && ` (${t.localTime(cityOf(zone, lang))})`}
         </p>
-        <p className="hero-race">{t.raceIn(pick(state.scenario.profile.race.name, lang), b.daysToRace)}</p>
-      </section>
+        <h1>{t.today.page}</h1>
+      </div>
 
-      <section className="card" aria-labelledby="today-title">
-        <h2 id="today-title">{todayChanged ? t.today.recommendation : t.today.title}</h2>
-        {todayChanged && reason && <p>{reasonText(state, lang, reason)}</p>}
-
-        {b.today && (
-          <>
-            <p className="workout-title">
-              <span className={`badge type-${b.today.workout.type}`}>{t.workout[b.today.workout.type]}</span>
-              <span>{t.min(b.today.workout.durationMin)}</span>
-            </p>
-
-            {b.status === 'conflict' && b.today.conflict && (
-              <div className="alert">
-                <p>
-                  {t.today.conflict(
-                    t.workout[b.today.workout.type],
-                    fmtTime(b.today.workout.start!, zone),
-                    eventTitle(state, lang, b.today.conflict.eventId),
-                  )}
+      <section className="workout-card card" aria-labelledby="today-title">
+        <div className={`workout-hero${run ? ' has-run' : ''}`}>
+          {run ? (
+            <img className="workout-photo" src="/runflex-runner.webp" alt="" fetchPriority="high" />
+          ) : (
+            <div className="workout-symbol" aria-hidden="true">
+              {b.status === 'done' ? <CircleCheck size={48} /> : <Moon size={48} />}
+            </div>
+          )}
+          <div className="workout-hero-content">
+            <h2 id="today-title" className={todayChanged ? undefined : 'visually-hidden'}>
+              {todayChanged ? t.today.recommendation : t.today.title}
+            </h2>
+            {run ? (
+              <>
+                <p className="workout-title">
+                  <strong>{t.workout[run.workout.type]}</strong>
+                  <span>{t.min(run.workout.durationMin)}</span>
                 </p>
-                {state.pending ? (
-                  <p>{t.today.seeProposal}</p>
-                ) : (
-                  <>
-                    <p>{t.today.dismissedHint}</p>
-                    <button type="button" onClick={() => dispatch({ type: 'review' })}>
-                      {t.today.review}
-                    </button>
-                  </>
-                )}
-              </div>
+                <p className="workout-time">
+                  <Clock3 size={16} aria-hidden="true" />
+                  {fmtTime(run.workout.start!, zone)}–{fmtTime(run.workout.start! + run.workout.durationMin * MIN, zone)}
+                </p>
+              </>
+            ) : (
+              <p className="workout-title is-rest">{b.status === 'done' ? t.today.done : t.today.rest}</p>
             )}
+          </div>
+        </div>
 
-            <p>
-              {t.today.timing(
-                fmtTime(b.today.workout.start!, zone),
-                fmtTime(b.today.workout.start! + b.today.workout.durationMin * MIN, zone),
-                fmtTime(b.today.block.start, zone),
-                fmtTime(b.today.block.end, zone),
+        <div className="workout-body">
+          {run && <p className="buffer-window">{t.today.prepWindow(fmtTime(run.block.start, zone), fmtTime(run.block.end, zone))}</p>}
+          {b.status === 'conflict' && run?.conflict ? (
+            <div className="alert">
+              <p>{t.today.conflict(t.workout[run.workout.type], fmtTime(run.workout.start!, zone), eventTitle(state, lang, run.conflict.eventId))}</p>
+              {!state.pending && <p>{t.today.dismissedHint}</p>}
+            </div>
+          ) : (
+            <>
+              {todayChanged && reason && <p>{reasonText(state, lang, reason)}</p>}
+              {run ? (
+                <div className="fit-note">
+                  {run.window && <p>{t.today.fits(fmtTime(run.window.start, zone), fmtTime(run.window.end, zone), state.settings.bufferMin)}</p>}
+                  {run.certainty.level === 'candidate' && (
+                    <p>{run.certainty.why === 'tentative-event'
+                      ? t.today.tentative(eventTitle(state, lang, run.certainty.eventId))
+                      : t.today.outside}</p>
+                  )}
+                </div>
+              ) : (
+                <p>{b.next ? t.today.next(`${t.workout[b.next.type]} · ${workoutWhen(state, lang, b.next)}`) : t.today.noNext}</p>
               )}
-            </p>
-            {state.pending && <a className="compare-link" href="#proposal">{t.today.compare}</a>}
+            </>
+          )}
 
-            <dl className="facts">
-              <dt>{t.today.purpose}</dt>
-              <dd>{t.purpose[b.today.workout.type]}</dd>
-              <dt>{t.today.structure}</dt>
-              <dd>
-                <ol className="steps">
-                  {b.today.steps.map((s, i) => (
-                    <li key={i}>
-                      <span className="step-name">{t.step(s)}</span> <span>{t.min(s.minutes)}</span>
-                      <span className="muted small"> · {t.effort[s.effort]}</span>
-                    </li>
-                  ))}
-                </ol>
-              </dd>
+          {state.pending ? (
+            <a className="primary workout-action" href="#proposal">{t.today.compare}<ArrowRight size={17} aria-hidden="true" /></a>
+          ) : (
+            <div className="workout-controls">
               {b.status === 'run' && (
                 <>
-                  <dt>{t.today.whyFits}</dt>
-                  <dd>
-                    {b.today.window &&
-                      t.today.fits(fmtTime(b.today.window.start, zone), fmtTime(b.today.window.end, zone), state.settings.bufferMin)}
-                    {b.today.certainty.level === 'candidate' &&
-                      (b.today.certainty.why === 'tentative-event'
-                        ? ` ${t.today.tentative(eventTitle(state, lang, b.today.certainty.eventId))}`
-                        : ` ${t.today.outside}`)}
-                  </dd>
+                  <a className="primary" href="#workout-details" onClick={() => { if (details.current) details.current.open = true }}>
+                    {t.today.openWorkout}<ArrowRight size={16} aria-hidden="true" />
+                  </a>
+                  <button type="button" onClick={() => dispatch({ type: 'rest-today' })}>{t.proposal.rest}</button>
                 </>
               )}
-              <dt>{t.today.contribution}</dt>
-              <dd>{t.contribution[b.today.workout.type]}</dd>
-              {b.today.tasks.length > 0 && (
-                <>
-                  <dt>{t.today.carries}</dt>
-                  <dd>
-                    <ul className="plain">
-                      {b.today.tasks.map((task) => (
-                        <li key={task.id}>
-                          <strong>{t.tasks.kind[task.kind]}</strong>: {t.tasks.detail[task.kind]}
-                        </li>
-                      ))}
-                    </ul>
-                  </dd>
-                </>
+              {!!(state.conflicts.length || state.dismissed) && (
+                <button type="button" onClick={() => dispatch({ type: 'review' })}>{t.today.review}</button>
               )}
-            </dl>
-          </>
-        )}
-
-        {!b.today && (
-          <>
-            <p className="workout-title">{b.status === 'done' ? t.today.done : t.today.rest}</p>
-            <p>{b.next ? t.today.next(`${t.workout[b.next.type]} · ${workoutWhen(state, lang, b.next)}`) : t.today.noNext}</p>
-          </>
-        )}
-        {state.pending && !b.today && <a className="compare-link" href="#proposal">{t.today.compare}</a>}
-        {!state.pending && b.status === 'run' && (
-          <button type="button" onClick={() => dispatch({ type: 'rest-today' })}>{t.proposal.rest}</button>
-        )}
-        {!state.pending && !b.today?.conflict && (state.conflicts.length > 0 || state.dismissed) && (
-          <button type="button" onClick={() => dispatch({ type: 'review' })}>{t.today.review}</button>
-        )}
+            </div>
+          )}
+        </div>
       </section>
 
       {state.pending && <ProposalCard key={state.pending.id} ui={ui} />}
 
+      <section className="race-card card" aria-label={t.today.contribution}>
+        <div className="section-icon sage"><Flag size={20} aria-hidden="true" /></div>
+        <div className="race-content">
+          <h2>{t.raceIn(pick(state.scenario.profile.race.name, lang), b.daysToRace)}</h2>
+          <p className="muted small">{t.week.progress(doneCount, totalCount, doneMin, totalMin)}</p>
+          {totalCount > 0 && <progress value={doneCount} max={totalCount} aria-label={t.week.title} />}
+        </div>
+      </section>
+
+      {run && (
+        <details id="workout-details" className="card workout-details" ref={details} tabIndex={-1}>
+          <summary><span>{t.today.details}</span><ChevronDown size={17} aria-hidden="true" /></summary>
+          <dl className="facts">
+            <dt>{t.today.purpose}</dt>
+            <dd>{t.purpose[run.workout.type]}</dd>
+            <dt>{t.today.structure}</dt>
+            <dd>
+              <ol className="steps">
+                {run.steps.map((s, i) => (
+                  <li key={i}>
+                    <strong>{t.step(s)}</strong> {t.min(s.minutes)}
+                    <span className="muted small"> · {t.effort[s.effort]}</span>
+                  </li>
+                ))}
+              </ol>
+            </dd>
+            <dt>{t.today.contribution}</dt>
+            <dd>{t.contribution[run.workout.type]}</dd>
+            {run.tasks.length > 0 && (
+              <>
+                <dt>{t.today.carries}</dt>
+                <dd>
+                  <ul className="plain">
+                    {run.tasks.map((task) => (
+                      <li key={task.id}><strong>{t.tasks.kind[task.kind]}</strong> · {t.tasks.detail[task.kind]}</li>
+                    ))}
+                  </ul>
+                </dd>
+              </>
+            )}
+          </dl>
+        </details>
+      )}
+
       <TaskCard ui={ui} />
 
-      <section className="card" aria-labelledby="rest-title">
-        <h2 id="rest-title">{t.week.title}</h2>
-        <p>{t.week.progress(accepted.week.doneCount, accepted.week.totalCount, accepted.week.doneMin, accepted.week.totalMin)}</p>
-        {upcoming.length > 0 && (
+      {(upcoming.length > 0 || (share !== null && share > LONG_SHARE_GUIDE)) && (
+        <section className="card" aria-labelledby="rest-title">
+          <h2 id="rest-title">{t.today.upcoming}</h2>
           <ul className="plain upcoming">
             {upcoming.map((w) => {
               const conflict = state.conflicts.find((c) => c.workoutId === w.id)
               return (
                 <li key={w.id}>
-                  <span className={`badge type-${w.type}`}>{t.workout[w.type]}</span> {workoutWhen(state, lang, w)}
-                  {conflict && <p className="small">{t.week.conflict(eventTitle(state, lang, conflict.eventId))}</p>}
+                  <span className={`badge type-${w.type}`}>{t.workout[w.type]}</span>
+                  <span>{workoutWhen(state, lang, w)}</span>
+                  {conflict && <span className="pill warn">{t.week.conflict(eventTitle(state, lang, conflict.eventId))}</span>}
                 </li>
               )
             })}
           </ul>
-        )}
-        {share !== null && share > LONG_SHARE_GUIDE && <p className="muted small">{t.week.longShare(Math.round(share * 100))}</p>}
-      </section>
+          {share !== null && share > LONG_SHARE_GUIDE && <p className="muted small">{t.week.longShare(Math.round(share * 100))}</p>}
+        </section>
+      )}
     </div>
   )
 }

@@ -89,7 +89,7 @@ const earlierMeeting: Scenario = {
   title: text('Meeting moved earlier', '회의가 앞당겨짐'),
   summary: text(
     'Saturday afternoon. A team meeting moves into the long run slot, then Sunday changes twice.',
-    '토요일 오후, 팀 회의가 롱런 시간으로 옮겨오고 이어서 일요일 일정이 두 번 바뀝니다.',
+    '토요일 팀 회의가 롱런과 겹쳐요. 이어서 일요일 일정도 두 번 바뀌어요.',
   ),
   now: at(SAT, '14:20'),
   days: seoulDays,
@@ -134,7 +134,7 @@ const examWeek: Scenario = {
   title: text('Exam week', '시험 주간'),
   summary: text(
     'Monday morning. The exam timetable lands on three training evenings.',
-    '월요일 아침, 시험 시간표가 나오면서 훈련하는 저녁 세 번이 막힙니다.',
+    '월요일 아침에 시험 시간표가 나와요. 저녁 운동 세 번이 영향을 받아요.',
   ),
   now: at(MON, '08:00'),
   days: seoulDays,
@@ -177,7 +177,7 @@ const travelWeekend: Scenario = {
   title: text('Lost weekend while traveling', '여행 중 사라진 주말'),
   summary: text(
     'Friday in Seoul before a flight to a program in Sydney. A field trip takes the weekend.',
-    '시드니 프로그램으로 출국하기 전 금요일. 현장 학습이 주말을 차지합니다.',
+    '금요일에 시드니로 떠나요. 현장 학습이 주말 롱런과 겹쳐요.',
   ),
   now: at(FRI, '12:00'),
   days: travelDays,

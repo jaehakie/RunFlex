@@ -1,3 +1,4 @@
+import { CalendarDays, ChevronRight, FlaskConical, House, Settings, X } from 'lucide-react'
 import { useEffect, useReducer, useRef, useState } from 'react'
 import { initState, reduce, type Action, type AppState } from '../core/engine'
 import type { Lang } from '../core/types'
@@ -37,6 +38,7 @@ function initialLang(): Lang {
 
 type Tab = 'today' | 'week' | 'simulate' | 'settings'
 const TABS: Tab[] = ['today', 'week', 'simulate', 'settings']
+const TAB_ICONS = { today: House, week: CalendarDays, simulate: FlaskConical, settings: Settings }
 
 export function App() {
   const [state, rawDispatch] = useReducer(uiReduce, scenarios[0]!, (scenario) => initState(scenario))
@@ -74,8 +76,8 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
+          <img src="/favicon.svg" width="34" height="34" alt="" />
           <span className="brand-name">{t.appName}</span>
-          <span className="brand-tagline">{t.tagline}</span>
         </div>
         <div className="lang-toggle" role="group" aria-label={t.settings.language}>
           {(['ko', 'en'] as const).map((l) => (
@@ -90,12 +92,12 @@ export function App() {
         <div className="notice" role="status">
           <span>{notice}</span>
           {state.pending && tab !== 'today' && (
-            <button type="button" className="link" onClick={() => navigate('today')}>
-              {t.proposal.title}
+            <button type="button" className="link notice-link" onClick={() => navigate('today')}>
+              {t.today.review}<ChevronRight size={15} aria-hidden="true" />
             </button>
           )}
           <button type="button" className="notice-close" aria-label={t.close} onClick={() => setNoticeOpen(false)}>
-            ×
+            <X size={18} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -108,12 +110,18 @@ export function App() {
       </main>
 
       <nav className="tabbar" aria-label={t.navigation}>
-        {TABS.map((id) => (
-          <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}>
-            {t.tabs[id]}
-            {id === 'today' && state.pending && <span className="dot" aria-hidden="true" />}
-          </button>
-        ))}
+        {TABS.map((id) => {
+          const Icon = TAB_ICONS[id]
+          return (
+            <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}>
+              <span className="tab-icon" aria-hidden="true">
+                <Icon size={21} strokeWidth={1.9} />
+                {id === 'today' && state.pending && <span className="dot" />}
+              </span>
+              {t.tabs[id]}
+            </button>
+          )
+        })}
       </nav>
     </div>
   )

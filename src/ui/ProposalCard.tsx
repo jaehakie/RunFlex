@@ -1,10 +1,10 @@
+import { ArrowRight, CircleHelp, GitCompareArrows, PencilLine } from 'lucide-react'
 import { useState } from 'react'
-import type { Change } from '../core/engine'
+import { contextOf, type Change } from '../core/engine'
 import { MIN_RUN_MIN } from '../core/rules'
 import { todayIndex } from '../core/slots'
 import { taskStatus } from '../core/tasks'
 import { formatHM, minutesOfDay, parseHM } from '../core/time'
-import { contextOf } from '../core/engine'
 import type { Ui } from './App'
 import { changeLabel, eventTitle, range, reasonText, violationText, when, workoutWhen, zoneOfDay } from './describe'
 
@@ -23,10 +23,13 @@ export function ProposalCard({ ui }: { ui: Ui }) {
   return (
     <section id="proposal" className="card proposal" aria-labelledby="proposal-title" tabIndex={-1}>
       <div className="card-head">
-        <h2 id="proposal-title">{t.proposal.title}</h2>
+        <div className="section-heading">
+          <div className="section-icon coral"><GitCompareArrows size={20} aria-hidden="true" /></div>
+          <h2 id="proposal-title">{t.proposal.title}</h2>
+        </div>
         {p.edited && <span className="pill">{t.proposal.edited}</span>}
       </div>
-      <p className="muted">{t.proposal.intro}</p>
+      <p className="muted small">{t.proposal.intro}</p>
 
       {p.changes.length > 0 && (
         <ul className="changes">
@@ -51,7 +54,7 @@ export function ProposalCard({ ui }: { ui: Ui }) {
         const tentative = q.kind === 'tentative-event'
         return (
           <div key={q.id} className="question">
-            <p className="question-label">{t.proposal.question}</p>
+            <p className="question-label"><CircleHelp size={17} aria-hidden="true" />{t.proposal.question}</p>
             <p>{tentative ? t.proposal.askTentative(eventTitle(state, lang, q.eventId), r) : t.proposal.askOutside(r)}</p>
             <div className="row">
               <button type="button" onClick={() => dispatch({ type: 'answer', questionId: q.id, free: true })}>
@@ -83,20 +86,22 @@ export function ProposalCard({ ui }: { ui: Ui }) {
         </div>
       )}
 
-      <div className="actions">
-        <button type="button" className="primary" disabled={applyHint !== null} onClick={() => dispatch({ type: 'apply', proposalId: p.id })}>
-          {t.proposal.apply}
+      <div className="proposal-footer">
+        {applyHint && <p id="apply-hint" className="muted small">{applyHint}</p>}
+        <button type="button" className="primary" disabled={applyHint !== null} aria-describedby={applyHint ? 'apply-hint' : undefined} onClick={() => dispatch({ type: 'apply', proposalId: p.id })}>
+          {t.proposal.apply}<ArrowRight size={17} aria-hidden="true" />
         </button>
-        {canRest && (
-          <button type="button" onClick={() => dispatch({ type: 'rest-today' })}>
-            {t.proposal.rest}
+        <div className="actions">
+          {canRest && (
+            <button type="button" onClick={() => dispatch({ type: 'rest-today' })}>
+              {t.proposal.rest}
+            </button>
+          )}
+          <button type="button" onClick={() => dispatch({ type: 'dismiss' })}>
+            {t.proposal.dismiss}
           </button>
-        )}
-        <button type="button" onClick={() => dispatch({ type: 'dismiss' })}>
-          {t.proposal.dismiss}
-        </button>
+        </div>
       </div>
-      {applyHint && <p className="muted small">{applyHint}</p>}
     </section>
   )
 }
@@ -116,15 +121,14 @@ function ChangeRow({ ui, change: c, editing, onEdit }: { ui: Ui; change: Change;
         <span className="change-kind">{changeLabel(lang, c)}</span>
       </div>
       <div className="change-times">
-        {c.before && <span className="before">{t.week.accepted} · {workoutWhen(state, lang, c.before)}</span>}
-        {c.before && <span aria-hidden="true"> → </span>}
-        <span className="after">{t.week.proposed} · {workoutWhen(state, lang, c.after)}</span>
+        {c.before && <div className="before"><span>{t.week.accepted}</span><span>{workoutWhen(state, lang, c.before)}</span></div>}
+        <div className="after"><span>{t.week.proposed}</span><span>{workoutWhen(state, lang, c.after)}</span></div>
       </div>
       <p className="reason">{reasonText(state, lang, c.reason)}</p>
 
       {editable && !editing && (
         <button type="button" className="link" onClick={() => onEdit(c.workoutId)}>
-          {t.proposal.edit}
+          <PencilLine size={14} aria-hidden="true" />{t.proposal.edit}
         </button>
       )}
       {editable && editing && (
