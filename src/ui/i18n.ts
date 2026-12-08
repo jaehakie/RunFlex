@@ -2,7 +2,7 @@ import type { ChangeKind, Notice } from '../core/engine'
 import type { Reason } from '../core/planner'
 import type { ViolationCode } from '../core/rules'
 import { formatHM, minutesOfDay, type Instant } from '../core/time'
-import type { Lang, LocalizedText, PrepTaskKind, TaskStatus, WorkoutType } from '../core/types'
+import type { CheckInInput, Lang, LocalizedText, PrepTaskKind, SkipReason, TaskResult, TaskStatus, WorkoutType } from '../core/types'
 import type { Effort, Step } from '../core/workouts'
 
 const en = {
@@ -10,6 +10,7 @@ const en = {
   tabs: { today: 'Today', week: 'Week', simulate: 'Simulate', settings: 'Settings' },
   navigation: 'Sections',
   close: 'Close notification',
+  storageError: 'RunFlex can’t save in this browser. Changes are available until you close or reload this page.',
   min: (n: number) => `${n} min`,
   raceIn: (race: string, days: number) => `${race} in ${days} days`,
   now: 'Now',
@@ -104,11 +105,37 @@ const en = {
       'late-run-check': 'Note how your legs and form feel in the last 20 minutes.',
     } satisfies Record<PrepTaskKind, string>,
     needs: (min: number) => `Needs a run of at least ${min} min.`,
+    notDone: 'Open. Try again on a later long run.',
+    result: { done: 'Mark as done', 'not-done': 'Keep open' } satisfies Record<TaskResult, string>,
     status: {
       scheduled: (when: string) => `Scheduled: ${when}`,
       open: () => 'Open. No run this week is long enough yet. It comes back when time opens up.',
-      ran: () => 'Run done. Recording the outcome comes in the next milestone.',
+      ran: () => 'Run done. How did this go?',
+      done: () => 'Completed',
     } satisfies Record<TaskStatus, (when: string) => string>,
+  },
+
+  checkIn: {
+    title: 'Log a workout',
+    ready: 'Your workout is ready to log',
+    workout: 'Workout',
+    outcomeLabel: 'What happened?',
+    outcome: { completed: 'Completed', shortened: 'Shortened', skipped: 'Skipped' } satisfies Record<CheckInInput['outcome'], string>,
+    actual: 'Actual minutes',
+    effort: 'Effort (1–10)',
+    effortHint: '1 is very easy. 10 is your hardest effort.',
+    effortValue: (value: number) => `Effort ${value}/10`,
+    skipReason: 'Why did you skip it?',
+    reason: { assignment: 'Assignment', schedule: 'Schedule conflict', fatigue: 'Fatigue', other: 'Other' } satisfies Record<SkipReason, string>,
+    note: 'Optional note',
+    save: 'Save workout',
+    taskResults: 'Race preparation results',
+    taskLater: 'Answer later',
+    taskDone: 'Done',
+    taskOpen: 'Not done',
+    history: 'Workout history',
+    choose: 'Select',
+    actualHint: (planned: string) => `Planned time: ${planned}.`,
   },
 
   proposal: {
@@ -121,6 +148,8 @@ const en = {
       opportunity: () => 'Time opened up, so it is back on the plan.',
       'user-edit': () => 'You changed this.',
       'rest-chosen': () => 'You chose to rest today.',
+      'high-effort': (effort: string) => `You logged effort ${effort}/10. Take the next hard session easier.`,
+      fatigue: () => 'You skipped the last run because of fatigue. Take the next hard session easier.',
     } satisfies Record<Reason['code'], (name: string) => string>,
     kind: {
       move: 'Move',
@@ -180,6 +209,11 @@ const en = {
     'still-dismissed': 'You dismissed this suggestion earlier. Your plan still has a conflict.',
     applied: 'Plan updated.',
     dismissed: 'Suggestion dismissed. Your plan did not change.',
+    'checkin-saved': 'Workout saved.',
+    'checkin-recovery': 'Workout saved. There’s a recovery suggestion for your next hard session.',
+    'checkin-keep': 'Workout saved. Your upcoming sessions can stay as planned.',
+    'task-saved': 'Race preparation result saved.',
+    'goal-saved': 'Race goal saved.',
   } satisfies Record<Notice, string>,
 
   simulate: {
@@ -190,16 +224,23 @@ const en = {
     play: 'Play next change',
     allPlayed: 'All changes played.',
     reset: 'Restart scenario',
+    resetConfirm: 'Restart this scenario and clear its saved plan and workout history?',
+    nextDay: 'Advance to the next day',
   },
 
   settings: {
     title: 'Settings',
+    race: 'Race goal',
+    raceName: 'Race name',
+    raceDate: 'Race date',
+    finish: 'Goal: finish the race',
+    saveGoal: 'Save race goal',
     language: 'Language',
     buffer: 'Preparation and cleanup buffer',
     bufferHint: 'Time around each run for getting ready and cleaning up. A third goes before the run.',
     about: 'About this prototype',
     aboutText:
-      'This prototype uses a sample calendar and a fictional runner. Reloading resets the scenario and plan. The browser remembers your language preference.',
+      'The calendar is a sample. This browser saves your goal, plan and workout records for each scenario.',
   },
 }
 
@@ -210,6 +251,7 @@ const ko: Messages = {
   tabs: { today: '오늘', week: '이번 주', simulate: '시뮬레이션', settings: '설정' },
   navigation: '주 메뉴',
   close: '알림 닫기',
+  storageError: '이 브라우저에 기록을 저장할 수 없어요. 이 화면을 닫거나 새로고침하면 변경 내용이 사라져요.',
   min: (n) => `${n}분`,
   raceIn: (race, days) => `${race}까지 ${days}일`,
   now: '현재',
@@ -292,11 +334,37 @@ const ko: Messages = {
       'late-run-check': '마지막 20분 동안 다리와 자세가 어떤지 살펴봐요.',
     },
     needs: (min) => `${min}분 이상 달릴 때 할 수 있어요.`,
+    notDone: '미해결 · 다음 롱런에서 다시 해봐요.',
+    result: { done: '완료로 표시하기', 'not-done': '미해결로 남기기' },
     status: {
       scheduled: (when) => `예정 · ${when}`,
       open: () => '미해결 · 알맞은 시간이 생기면 다시 제안해요.',
-      ran: () => '이 과제를 함께 할 운동을 마쳤어요.',
+      ran: () => '운동을 마쳤어요. 과제 결과를 기록해요.',
+      done: () => '완료했어요.',
     },
+  },
+
+  checkIn: {
+    title: '운동 기록하기',
+    ready: '운동 결과를 남겨요',
+    workout: '기록할 운동',
+    outcomeLabel: '운동을 어떻게 했나요?',
+    outcome: { completed: '완료', shortened: '단축', skipped: '건너뜀' },
+    actual: '실제 운동 시간(분)',
+    effort: '체감 강도(1~10)',
+    effortHint: '1은 아주 편함, 10은 최대한 힘들게 달린 정도예요.',
+    effortValue: (value) => `체감 강도 ${value}/10`,
+    skipReason: '왜 건너뛰었나요?',
+    reason: { assignment: '과제', schedule: '일정 충돌', fatigue: '피로', other: '기타' },
+    note: '메모(선택)',
+    save: '운동 기록 저장하기',
+    taskResults: '대회 준비 과제 결과',
+    taskLater: '나중에 기록하기',
+    taskDone: '완료했어요',
+    taskOpen: '하지 못했어요',
+    history: '운동 기록',
+    choose: '선택해 주세요',
+    actualHint: (planned) => `계획한 운동 시간은 ${planned}이에요.`,
   },
 
   proposal: {
@@ -309,6 +377,8 @@ const ko: Messages = {
       opportunity: () => '달릴 시간이 생겨 다시 계획에 넣었어요.',
       'user-edit': () => '직접 고른 시간과 길이예요.',
       'rest-chosen': () => '오늘 운동을 휴식으로 바꿨어요.',
+      'high-effort': (effort) => `체감 강도를 ${effort}/10으로 기록했어요. 다음 고강도 운동은 편하게 달려요.`,
+      fatigue: () => '피로 때문에 운동을 건너뛰었어요. 다음 고강도 운동은 편하게 달려요.',
     },
     kind: {
       move: '이동',
@@ -367,6 +437,11 @@ const ko: Messages = {
     'still-dismissed': '이전에 유지한 계획에서 일정이 여전히 겹쳐요.',
     applied: '새 계획으로 바꿨어요.',
     dismissed: '기존 계획을 그대로 유지했어요.',
+    'checkin-saved': '운동 기록을 저장했어요.',
+    'checkin-recovery': '운동 기록을 저장했어요. 다음 고강도 운동을 회복주로 바꿀 수 있어요.',
+    'checkin-keep': '운동 기록을 저장했어요. 다음 운동은 계획대로 할 수 있어요.',
+    'task-saved': '대회 준비 과제 결과를 저장했어요.',
+    'goal-saved': '대회 목표를 저장했어요.',
   },
 
   simulate: {
@@ -377,16 +452,23 @@ const ko: Messages = {
     play: '다음 일정 변경하기',
     allPlayed: '모든 일정 변경을 확인했어요.',
     reset: '처음부터 다시 보기',
+    resetConfirm: '이 시나리오의 저장된 계획과 운동 기록을 지우고 처음부터 볼까요?',
+    nextDay: '다음 날로 이동하기',
   },
 
   settings: {
     title: '설정',
+    race: '대회 목표',
+    raceName: '대회 이름',
+    raceDate: '대회 날짜',
+    finish: '목표 · 완주',
+    saveGoal: '대회 목표 저장하기',
     language: '언어',
     buffer: '준비·정리 시간',
     bufferHint: '정한 시간의 3분의 1은 운동 전 준비에, 나머지는 운동 후 정리에 써요.',
     about: '샘플 캘린더',
     aboutText:
-      '샘플 일정으로 러닝 계획을 바꿔볼 수 있어요. 새로고침하면 일정과 계획을 처음으로 돌리고 언어 설정은 기억해요.',
+      '샘플 일정으로 연습해요. 이 브라우저에 대회 목표와 시나리오별 계획·운동 기록을 저장해요.',
   },
 }
 

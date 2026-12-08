@@ -32,10 +32,29 @@ export interface PrepTask {
   kind: PrepTaskKind
   workoutId: string
   minDurationMin: number
+  result?: TaskResult
 }
 
 /** `ran` means the carrying workout is completed and the outcome is waiting to be recorded. */
-export type TaskStatus = 'scheduled' | 'open' | 'ran'
+export type TaskStatus = 'scheduled' | 'open' | 'ran' | 'done'
+export type TaskResult = 'done' | 'not-done'
+
+export type SkipReason = 'assignment' | 'schedule' | 'fatigue' | 'other'
+
+export type CheckInInput = { note?: string } & (
+  | { outcome: 'completed' | 'shortened'; actualMin: number; effort: number; taskResults?: Record<string, TaskResult> }
+  | { outcome: 'skipped'; reason: SkipReason }
+)
+
+export type WorkoutLog = CheckInInput & {
+  workoutId: string
+  workoutType: WorkoutType
+  plannedMin: number
+  dayId: string
+  start: Instant
+  /** The upcoming session selected when the runner reported fatigue. */
+  recoveryTargetId?: string
+}
 
 export interface CalendarEvent {
   id: string
@@ -57,8 +76,14 @@ export interface LocalWindow {
   endMin: number
 }
 
+export interface RaceGoal {
+  name: LocalizedText
+  date: string
+  goal: 'finish'
+}
+
 export interface Profile {
-  race: { name: LocalizedText; date: string; goal: 'finish' }
+  race: RaceGoal
   homeZone: string
   preferred: { weekday: LocalWindow[]; weekend: LocalWindow[] }
   /** Earliest preparation start and latest cleanup end the coach will ever suggest. */

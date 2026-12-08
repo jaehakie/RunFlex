@@ -17,11 +17,12 @@ import { isHard, workoutBlock } from './workouts'
 
 /** Why a workout changed. The UI turns the code into a sentence in the runner's language. */
 export interface Reason {
-  code: 'conflict' | 'swap' | 'filler' | 'opportunity' | 'user-edit' | 'rest-chosen'
+  code: 'conflict' | 'swap' | 'filler' | 'opportunity' | 'user-edit' | 'rest-chosen' | 'high-effort' | 'fatigue'
   /** The calendar event that caused a conflict. */
   eventId?: string
   /** The workout this one made room for, or stands in for. */
   withWorkoutId?: string
+  effort?: number
 }
 
 /** Asked when a proposed run sits in time the runner has not confirmed. */
@@ -120,7 +121,7 @@ export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]
   for (const task of tasks) {
     if (taskStatus(task, base) !== 'open') continue
     const carrier = byId(task.workoutId)
-    if (!carrier || carrier.status === 'completed') continue
+    if (!carrier || carrier.status === 'completed' || carrier.plannedType !== 'long') continue
     if (carrier.start !== null && carrier.start < ctx.now) continue
     const request = queue.find((q) => q.id === carrier.id)
     if (!request) {

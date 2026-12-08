@@ -1,27 +1,19 @@
 import { CalendarDays, ChevronRight, FlaskConical, House, Settings, X } from 'lucide-react'
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { initState, reduce, type Action, type AppState } from '../core/engine'
+import type { AppState } from '../core/engine'
 import type { Lang } from '../core/types'
-import { scenarios } from '../data/scenarios'
 import { messages, type Messages } from './i18n'
 import { SettingsView } from './SettingsView'
 import { SimulateView } from './SimulateView'
 import { TodayView } from './TodayView'
 import { WeekView } from './WeekView'
-
-export type UiAction = Action | { type: 'load'; scenarioId: string }
+import { loadWorkspace, saveWorkspace, updateWorkspace, type WorkspaceAction } from './workspace'
 
 export interface Ui {
   state: AppState
-  dispatch: (action: UiAction) => void
+  dispatch: (action: WorkspaceAction) => void
   lang: Lang
   t: Messages
-}
-
-function uiReduce(s: AppState, action: UiAction): AppState {
-  if (action.type !== 'load') return reduce(s, action)
-  const scenario = scenarios.find((x) => x.id === action.scenarioId)
-  return scenario ? initState(scenario, s.settings) : s
 }
 
 const LANG_KEY = 'runflex.lang'
@@ -41,11 +33,17 @@ const TABS: Tab[] = ['today', 'week', 'simulate', 'settings']
 const TAB_ICONS = { today: House, week: CalendarDays, simulate: FlaskConical, settings: Settings }
 
 export function App() {
-  const [state, rawDispatch] = useReducer(uiReduce, scenarios[0]!, (scenario) => initState(scenario))
+  const [workspace, rawDispatch] = useReducer(updateWorkspace, undefined, loadWorkspace)
+  const state = workspace.current
+  const [storageError, setStorageError] = useState(false)
   const [lang, setLang] = useState<Lang>(initialLang)
   const [tab, setTab] = useState<Tab>('today')
   const [noticeOpen, setNoticeOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    setStorageError(!saveWorkspace(workspace))
+  }, [workspace])
 
   useEffect(() => {
     document.documentElement.lang = lang
@@ -56,7 +54,7 @@ export function App() {
     }
   }, [lang])
 
-  const dispatch = (action: UiAction) => {
+  const dispatch = (action: WorkspaceAction) => {
     rawDispatch(action)
     setNoticeOpen(action.type !== 'load' && action.type !== 'reset')
   }
@@ -87,6 +85,8 @@ export function App() {
           ))}
         </div>
       </header>
+
+      {storageError && <p className="storage-warning alert" role="alert">{t.storageError}</p>}
 
       {notice && (
         <div className="notice" role="status">

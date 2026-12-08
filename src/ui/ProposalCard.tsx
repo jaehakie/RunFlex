@@ -76,9 +76,10 @@ export function ProposalCard({ ui }: { ui: Ui }) {
               const status = taskStatus(task, p.workouts)
               const carrier = p.workouts.find((w) => w.id === task.workoutId)
               const whenText = carrier ? workoutWhen(state, lang, carrier) : ''
+              const statusText = status === 'open' && task.result === 'not-done' ? t.tasks.notDone : t.tasks.status[status](whenText)
               return (
                 <li key={task.id} className={`task-${status}`}>
-                  <strong>{t.tasks.kind[task.kind]}</strong> {t.tasks.status[status](whenText)}
+                  <strong>{t.tasks.kind[task.kind]}</strong> {statusText}
                 </li>
               )
             })}
@@ -121,8 +122,8 @@ function ChangeRow({ ui, change: c, editing, onEdit }: { ui: Ui; change: Change;
         <span className="change-kind">{changeLabel(lang, c)}</span>
       </div>
       <div className="change-times">
-        {c.before && <div className="before"><span>{t.week.accepted}</span><span>{workoutWhen(state, lang, c.before)}</span></div>}
-        <div className="after"><span>{t.week.proposed}</span><span>{workoutWhen(state, lang, c.after)}</span></div>
+        {c.before && <div className="before"><span>{t.week.accepted}</span><span>{c.kind === 'convert' && `${t.workout[c.before.type]} · `}{workoutWhen(state, lang, c.before)}</span></div>}
+        <div className="after"><span>{t.week.proposed}</span><span>{c.kind === 'convert' && `${t.workout[c.after.type]} · `}{workoutWhen(state, lang, c.after)}</span></div>
       </div>
       <p className="reason">{reasonText(state, lang, c.reason)}</p>
 

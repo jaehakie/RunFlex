@@ -8,6 +8,7 @@ import type { Ui } from './App'
 import { eventTitle, range, zoneOfDay } from './describe'
 import { cityOf, fmtDay, fmtTime, pick } from './i18n'
 import { TaskCard } from './TaskCard'
+import { WorkoutHistory } from './WorkoutHistory'
 
 export function WeekView({ ui }: { ui: Ui }) {
   const { state, dispatch, lang, t } = ui
@@ -22,6 +23,7 @@ export function WeekView({ ui }: { ui: Ui }) {
         <h1>{t.week.title}</h1>
         <p className="muted">{fmtDay(state.scenario.days[0]!.id, lang)} – {fmtDay(state.scenario.days.at(-1)!.id, lang)}</p>
       </header>
+      <WorkoutHistory ui={ui} />
       <section className="calendar-section" aria-label={t.week.title}>
         {proposed && <p className="calendar-note">{t.week.showing}</p>}
         <ol className="days">

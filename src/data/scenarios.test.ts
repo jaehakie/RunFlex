@@ -211,3 +211,67 @@ describe('travel weekend', () => {
     expect(tasksOf(s, 'pending')).toEqual(['scheduled', 'scheduled'])
   })
 })
+
+describe('workout check-in', () => {
+  const start = initState(byId('workout-feedback'))
+  const checkIn: Action = {
+    type: 'check-in', workoutId: 'wed-easy', input: { outcome: 'completed', actualMin: 40, effort: 9 },
+  }
+  const accepted = (s: AppState, id: string) => s.plan.workouts.find((workout) => workout.id === id)
+
+  it('suggests an easier next hard session and changes it only after approval', () => {
+    const logged = reduce(start, checkIn)
+    expect(logged.notice).toBe('checkin-recovery')
+    expect(logged.history).toMatchObject([{ outcome: 'completed', actualMin: 40, effort: 9 }])
+    expect(accepted(logged, 'thu-intervals')?.type).toBe('intervals')
+    expect(accepted(logged, 'wed-easy')?.status).toBe('completed')
+    expect(logged.pending?.changes).toMatchObject([{
+      kind: 'convert',
+      workoutId: 'thu-intervals',
+      after: { type: 'recovery', durationMin: 30 },
+      reason: { code: 'high-effort', effort: 9 },
+    }])
+    expect(logged.pending?.violations).toEqual([])
+    expect(reduce(logged, checkIn)).toBe(logged)
+
+    const applied = reduce(logged, { type: 'apply', proposalId: logged.pending!.id })
+    expect(accepted(applied, 'thu-intervals')).toMatchObject({ type: 'recovery', plannedType: 'recovery' })
+    expect(accepted(applied, 'wed-easy')).toEqual(accepted(logged, 'wed-easy'))
+    expect(reduce(applied, { type: 'advance-day' }).pending).toBeNull()
+  })
+
+  it('keeps upcoming workouts in place when an easy run was skipped for an assignment', () => {
+    const logged = reduce(start, {
+      type: 'check-in', workoutId: 'wed-easy', input: { outcome: 'skipped', reason: 'assignment' },
+    })
+    expect(logged.notice).toBe('checkin-keep')
+    expect(logged.pending).toBeNull()
+    expect(logged.history).toMatchObject([{ outcome: 'skipped', reason: 'assignment', dayId: '2026-12-09', plannedMin: 40 }])
+    const future = (s: AppState) => s.plan.workouts.filter((w) => w.start !== null && w.start > s.now)
+    expect(future(logged)).toEqual(future(start))
+  })
+
+  it('keeps unlogged workouts after the sample clock advances, and validates the log range', () => {
+    expect(reduce(start, { ...checkIn, workoutId: 'thu-intervals' })).toBe(start)
+    const later = reduce(start, { type: 'advance-day' })
+    expect(accepted(later, 'wed-easy')?.status).toBe('planned')
+    expect(reduce(later, { ...checkIn, input: { outcome: 'shortened', actualMin: 45, effort: 5 } })).toBe(later)
+    expect(reduce(later, { ...checkIn, input: { outcome: 'completed', actualMin: 40, effort: 11 } })).toBe(later)
+  })
+
+  it('uses actual duration for race prep and lets the remaining eligible result be recorded later', () => {
+    const meeting = initState(byId('earlier-meeting'))
+    const shortened: Action = {
+      type: 'check-in', workoutId: 'sat-long', input: { outcome: 'shortened', actualMin: 80, effort: 4 },
+    }
+    const logged = reduce(meeting, shortened)
+    expect(accepted(logged, 'sat-long')).toMatchObject({ durationMin: 80, status: 'completed' })
+    expect(tasksOf(logged, 'plan')).toEqual(['open', 'ran'])
+    expect(reduce(logged, { type: 'set-task-result', taskId: 'fueling', result: 'done' })).toBe(logged)
+
+    const completed = reduce(logged, { type: 'set-task-result', taskId: 'late-check', result: 'done' })
+    expect(tasksOf(completed, 'plan')).toEqual(['open', 'done'])
+    expect(completed.history[0]).toMatchObject({ taskResults: { 'late-check': 'done' } })
+    expect(completed.plan).toBe(logged.plan)
+  })
+})

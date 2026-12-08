@@ -21,7 +21,7 @@ export interface TodayRun {
 export interface Briefing {
   day: PlanDay | null
   /** `run`: a run is ahead today. `conflict`: today's run collides with the calendar. */
-  status: 'run' | 'conflict' | 'done' | 'rest'
+  status: 'run' | 'conflict' | 'done' | 'rest' | 'check-in'
   today: TodayRun | null
   /** The next planned run after today. */
   next: Workout | null
@@ -70,16 +70,18 @@ export function briefingOf(s: AppState, workouts = s.plan.workouts): Briefing {
     ? today.conflict
       ? 'conflict'
       : 'run'
-    : todays.some((w) => w.status === 'completed')
-      ? 'done'
-      : 'rest'
+    : todays.some((w) => w.status === 'planned')
+      ? 'check-in'
+      : todays.some((w) => w.status === 'completed')
+        ? 'done'
+        : 'rest'
 
   return {
     day,
     status,
     today,
     next,
-    daysToRace: day ? daysBetween(day.id, s.scenario.profile.race.date) : 0,
+    daysToRace: day ? daysBetween(day.id, s.race.date) : 0,
     week: {
       doneMin: done.reduce((sum, w) => sum + w.durationMin, 0),
       totalMin: active.reduce((sum, w) => sum + w.durationMin, 0),

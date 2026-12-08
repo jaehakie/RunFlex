@@ -1,18 +1,24 @@
-import { findConflicts, planChanges, questionsForPlan, sameWorkout, type Conflict, type Question, type Reason } from './planner'
+import { isRaceGoal, makeWorkoutLog } from './checkIn'
+import { findConflicts, planChanges, questionsForPlan, sameWorkout, type Conflict, type Draft, type Question, type Reason } from './planner'
 import { validatePlan, type Violation } from './rules'
 import { todayIndex } from './slots'
 import { MIN, zonedToInstant, type Instant } from './time'
 import type {
   Answers,
   CalendarEvent,
+  CheckInInput,
   LocalizedText,
   PlanContext,
   PlanDay,
   PrepTask,
   Profile,
+  RaceGoal,
   Settings,
+  TaskResult,
   Workout,
+  WorkoutLog,
 } from './types'
+import { isHard, workoutBlock } from './workouts'
 
 export type EventOp =
   | { op: 'add'; event: CalendarEvent }
@@ -39,6 +45,8 @@ export interface Scenario {
   events: CalendarEvent[]
   workouts: Workout[]
   tasks: PrepTask[]
+  /** Sample workouts which came due before the scenario clock and still need a result. */
+  awaitingCheckIn?: string[]
   steps: ScenarioStep[]
 }
 
@@ -76,6 +84,11 @@ export type Notice =
   | 'still-dismissed'
   | 'applied'
   | 'dismissed'
+  | 'checkin-saved'
+  | 'checkin-recovery'
+  | 'checkin-keep'
+  | 'task-saved'
+  | 'goal-saved'
 
 export interface AppState {
   scenario: Scenario
@@ -84,10 +97,12 @@ export interface AppState {
   now: Instant
   events: CalendarEvent[]
   settings: Settings
+  race: RaceGoal
   answers: Answers
-  /** The plan the runner accepted. It changes only through `apply`. */
+  /** Applying changes future training. Check-in records the result of the completed or skipped session. */
   plan: { workouts: Workout[]; version: number }
   tasks: PrepTask[]
+  history: WorkoutLog[]
   pending: Proposal | null
   /** Signature of the proposal the runner dismissed, so the same one is not raised again. */
   dismissed: string | null
@@ -99,6 +114,7 @@ export interface AppState {
 
 export type Action =
   | { type: 'play-step' }
+  | { type: 'advance-day' }
   | { type: 'reset' }
   | { type: 'apply'; proposalId?: string }
   | { type: 'dismiss' }
@@ -107,6 +123,9 @@ export type Action =
   | { type: 'edit'; workoutId: string; startMin?: number; durationMin?: number }
   | { type: 'rest-today' }
   | { type: 'set-buffer'; bufferMin: number }
+  | { type: 'check-in'; workoutId: string; input: CheckInInput }
+  | { type: 'set-task-result'; taskId: string; result: TaskResult }
+  | { type: 'set-goal'; race: RaceGoal }
 
 export const DEFAULT_SETTINGS: Settings = { bufferMin: 15 }
 
@@ -121,23 +140,27 @@ export function contextOf(s: Pick<AppState, 'now' | 'scenario' | 'events' | 'set
   }
 }
 
-/** Runs that ended before the scenario starts count as completed; check-ins arrive in Milestone 2. */
-function completePast(workouts: Workout[], now: Instant): Workout[] {
+/** Earlier workouts in the sample are seeded as completed. Advancing the clock leaves new runs open for check-in. */
+function completePast(workouts: Workout[], now: Instant, awaitingCheckIn: string[] = []): Workout[] {
   return workouts.map((w) =>
-    w.status === 'planned' && w.start !== null && w.start + w.durationMin * MIN <= now ? { ...w, status: 'completed' } : { ...w },
+    w.status === 'planned' && !awaitingCheckIn.includes(w.id) && w.start !== null && w.start + w.durationMin * MIN <= now
+      ? { ...w, status: 'completed' }
+      : { ...w },
   )
 }
 
-export function initState(scenario: Scenario, settings: Settings = DEFAULT_SETTINGS): AppState {
+export function initState(scenario: Scenario, settings: Settings = DEFAULT_SETTINGS, race: RaceGoal = scenario.profile.race): AppState {
   const base: AppState = {
     scenario,
     stepIndex: 0,
     now: scenario.now,
     events: scenario.events.map((e) => ({ ...e })),
     settings,
+    race,
     answers: { events: {}, ranges: [] },
-    plan: { workouts: completePast(scenario.workouts, scenario.now), version: 0 },
+    plan: { workouts: completePast(scenario.workouts, scenario.now, scenario.awaitingCheckIn), version: 0 },
     tasks: scenario.tasks,
+    history: [],
     pending: null,
     dismissed: null,
     conflicts: [],
@@ -205,11 +228,30 @@ function buildProposal(
   }
 }
 
-/** Rechecks the accepted plan against the current calendar and settles the pending proposal. */
+function draftFor(s: AppState, ctx = contextOf(s)): Draft | null {
+  const logs = new Map(s.history.map((entry) => [entry.recoveryTargetId, entry]))
+  const finalWorkoutIds = new Set(s.history.map((entry) => entry.workoutId))
+  const reasons: Record<string, Reason> = {}
+  const adjusted = s.plan.workouts.map((w): Workout => {
+    const log = logs.get(w.id)
+    if (!log || w.status !== 'planned' || !isHard(w.type) || (workoutBlock(w, s.settings)?.start ?? -Infinity) < s.now) return w
+    const durationMin = Math.min(w.durationMin, 30, ctx.profile.typicalEasyMin)
+    reasons[w.id] = log.outcome === 'skipped' ? { code: 'fatigue' } : { code: 'high-effort', effort: log.effort }
+    return { ...w, type: 'recovery', durationMin, plannedType: 'recovery', plannedDurationMin: durationMin }
+  })
+  // Logged sessions remain historical. Calendar drops of unlogged long runs can still be restored.
+  const tasks = s.tasks.filter((task) => !finalWorkoutIds.has(task.workoutId))
+  const calendar = planChanges(ctx, adjusted, tasks)
+  if (Object.keys(reasons).length === 0) return calendar
+  const workouts = calendar?.workouts ?? adjusted
+  return { workouts, reasons: { ...calendar?.reasons, ...reasons }, questions: questionsForPlan(ctx, workouts, s.plan.workouts) }
+}
+
+/** Rechecks the accepted plan against the current calendar and logged effort. */
 function evaluate(s: AppState): AppState {
   const ctx = contextOf(s)
   const conflicts = findConflicts(ctx, s.plan.workouts)
-  const draft = planChanges(ctx, s.plan.workouts, s.tasks)
+  const draft = draftFor(s, ctx)
   const signature = draft ? signatureOf(draft.workouts, draft.questions) : null
 
   if (s.pending?.edited && s.pending.sourceSignature === signature) {
@@ -275,6 +317,26 @@ function editProposal(s: AppState, p: Proposal, update: (w: Workout) => Workout,
   return { ...s, pending: refreshProposal(s, { ...p, workouts, reasons, edited: true }), notice: 'proposal-updated' }
 }
 
+function recordCheckIn(s: AppState, workoutId: string, input: CheckInInput): AppState {
+  const workout = s.plan.workouts.find((w) => w.id === workoutId)
+  if (!workout || s.history.some((entry) => entry.workoutId === workoutId)) return s
+  const log = makeWorkoutLog(contextOf(s), workout, s.plan.workouts, s.tasks, input)
+  if (!log) return s
+
+  const result: Workout = log.outcome === 'skipped'
+    ? { ...workout, dayId: null, start: null, status: 'dropped' }
+    : { ...workout, durationMin: log.actualMin, status: 'completed' }
+  const workouts = s.plan.workouts.map((w) => w.id === workoutId ? result : w)
+  const taskResults = log.outcome === 'skipped' ? undefined : log.taskResults
+  const tasks = taskResults
+    ? s.tasks.map((task) => taskResults[task.id] ? { ...task, result: taskResults[task.id] } : task)
+    : s.tasks
+  const next = evaluate({ ...s, plan: { workouts, version: s.plan.version + 1 }, tasks, history: [...s.history, log] })
+  const recovery = log.recoveryTargetId && next.pending?.changes.some((change) => change.workoutId === log.recoveryTargetId)
+  const keep = !next.pending && log.outcome === 'skipped' && log.reason === 'assignment' && !isHard(workout.type)
+  return { ...next, notice: recovery ? 'checkin-recovery' : keep ? 'checkin-keep' : 'checkin-saved' }
+}
+
 export function reduce(s: AppState, action: Action): AppState {
   switch (action.type) {
     case 'play-step': {
@@ -284,16 +346,20 @@ export function reduce(s: AppState, action: Action): AppState {
       const next: AppState = {
         ...s,
         stepIndex: s.stepIndex + 1,
-        now: step.now ?? s.now,
+        now: Math.max(s.now, step.now ?? s.now),
         events,
         answers: forgetAnswers(s.answers, s.events, events),
       }
-      if (step.now !== undefined) next.plan = { ...s.plan, workouts: completePast(s.plan.workouts, step.now) }
       return evaluate(next)
     }
 
+    case 'advance-day': {
+      const next = s.scenario.days[todayIndex(contextOf(s)) + 1]
+      return next ? evaluate({ ...s, now: zonedToInstant(next.id, 8 * 60, next.zone) }) : s
+    }
+
     case 'reset':
-      return initState(s.scenario, s.settings)
+      return initState(s.scenario, s.settings, s.race)
 
     case 'apply': {
       const p = s.pending
@@ -323,7 +389,7 @@ export function reduce(s: AppState, action: Action): AppState {
           : { ...s.answers, ranges: [...s.answers.ranges, { interval: q.block, free: action.free }] }
       if (action.free && p.changes.length) {
         const next = { ...s, answers }
-        const draft = p.edited ? planChanges(contextOf(next), s.plan.workouts, s.tasks) : null
+        const draft = p.edited ? draftFor(next) : null
         const sourceSignature = draft ? signatureOf(draft.workouts, draft.questions) : null
         return { ...next, pending: refreshProposal(next, p, sourceSignature), notice: 'proposal-updated' }
       }
@@ -367,5 +433,23 @@ export function reduce(s: AppState, action: Action): AppState {
       if (!Number.isFinite(bufferMin) || bufferMin === s.settings.bufferMin) return s
       return evaluate({ ...s, settings: { ...s.settings, bufferMin } })
     }
+
+    case 'check-in':
+      return recordCheckIn(s, action.workoutId, action.input)
+
+    case 'set-task-result': {
+      const task = s.tasks.find((t) => t.id === action.taskId)
+      const carrier = s.plan.workouts.find((w) => w.id === task?.workoutId)
+      if (!task || !carrier || carrier.status !== 'completed' || carrier.durationMin < task.minDurationMin) return s
+      if (task.result === action.result || (action.result !== 'done' && action.result !== 'not-done')) return s
+      const tasks = s.tasks.map((t) => t.id === task.id ? { ...t, result: action.result } : t)
+      const history = s.history.map((entry) => entry.workoutId === carrier.id && entry.outcome !== 'skipped'
+        ? { ...entry, taskResults: { ...entry.taskResults, [task.id]: action.result } }
+        : entry)
+      return { ...evaluate({ ...s, tasks, history }), notice: 'task-saved' }
+    }
+
+    case 'set-goal':
+      return isRaceGoal(action.race) ? { ...s, race: action.race, notice: 'goal-saved' } : s
   }
 }

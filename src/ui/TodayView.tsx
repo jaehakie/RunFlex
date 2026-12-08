@@ -1,10 +1,11 @@
-import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, Clock3, Flag, Moon } from 'lucide-react'
+import { ArrowRight, CalendarDays, ChevronDown, CircleCheck, ClipboardCheck, Clock3, Flag, Moon } from 'lucide-react'
 import { useRef } from 'react'
 import { briefingOf } from '../core/briefing'
 import { sameWorkout } from '../core/planner'
 import { LONG_SHARE_GUIDE, longRunShare } from '../core/rules'
 import { localDate, MIN } from '../core/time'
 import type { Ui } from './App'
+import { CheckInCard } from './CheckInCard'
 import { eventTitle, reasonText, workoutWhen } from './describe'
 import { cityOf, fmtDay, fmtTime, pick } from './i18n'
 import { ProposalCard } from './ProposalCard'
@@ -48,7 +49,7 @@ export function TodayView({ ui }: { ui: Ui }) {
             <img className="workout-photo" src="/runflex-runner.webp" alt="" fetchPriority="high" />
           ) : (
             <div className="workout-symbol" aria-hidden="true">
-              {b.status === 'done' ? <CircleCheck size={48} /> : <Moon size={48} />}
+              {b.status === 'done' ? <CircleCheck size={48} /> : b.status === 'check-in' ? <ClipboardCheck size={48} /> : <Moon size={48} />}
             </div>
           )}
           <div className="workout-hero-content">
@@ -67,7 +68,7 @@ export function TodayView({ ui }: { ui: Ui }) {
                 </p>
               </>
             ) : (
-              <p className="workout-title is-rest">{b.status === 'done' ? t.today.done : t.today.rest}</p>
+              <p className="workout-title is-rest">{b.status === 'done' ? t.today.done : b.status === 'check-in' ? t.checkIn.ready : t.today.rest}</p>
             )}
           </div>
         </div>
@@ -101,6 +102,7 @@ export function TodayView({ ui }: { ui: Ui }) {
             <a className="primary workout-action" href="#proposal">{t.today.compare}<ArrowRight size={17} aria-hidden="true" /></a>
           ) : (
             <div className="workout-controls">
+              {b.status === 'check-in' && <a className="primary" href="#check-in">{t.checkIn.title}</a>}
               {b.status === 'run' && (
                 <>
                   <a className="primary" href="#workout-details" onClick={() => { if (details.current) details.current.open = true }}>
@@ -119,10 +121,12 @@ export function TodayView({ ui }: { ui: Ui }) {
 
       {state.pending && <ProposalCard key={state.pending.id} ui={ui} />}
 
+      {b.status === 'check-in' && <CheckInCard key={state.scenario.id} ui={ui} />}
+
       <section className="race-card card" aria-label={t.today.contribution}>
         <div className="section-icon sage"><Flag size={20} aria-hidden="true" /></div>
         <div className="race-content">
-          <h2>{t.raceIn(pick(state.scenario.profile.race.name, lang), b.daysToRace)}</h2>
+          <h2>{t.raceIn(pick(state.race.name, lang), b.daysToRace)}</h2>
           <p className="muted small">{t.week.progress(doneCount, totalCount, doneMin, totalMin)}</p>
           {totalCount > 0 && <progress value={doneCount} max={totalCount} aria-label={t.week.title} />}
         </div>
@@ -162,6 +166,8 @@ export function TodayView({ ui }: { ui: Ui }) {
           </dl>
         </details>
       )}
+
+      {b.status !== 'check-in' && <CheckInCard key={state.scenario.id} ui={ui} />}
 
       <TaskCard ui={ui} />
 

@@ -5,8 +5,10 @@ import type { PrepTask, TaskStatus, Workout } from './types'
  * with the plan: it is scheduled only while that workout is planned and long enough.
  */
 export function taskStatus(task: PrepTask, workouts: Workout[]): TaskStatus {
+  if (task.result === 'done') return 'done'
   const carrier = workouts.find((w) => w.id === task.workoutId)
   if (!carrier || carrier.status === 'dropped') return 'open'
   if (carrier.durationMin < task.minDurationMin) return 'open'
-  return carrier.status === 'completed' ? 'ran' : 'scheduled'
+  if (carrier.status !== 'completed') return 'scheduled'
+  return task.result === 'not-done' ? 'open' : 'ran'
 }

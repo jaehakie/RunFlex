@@ -215,6 +215,23 @@ const travelWeekend: Scenario = {
   ],
 }
 
-export const scenarios: Scenario[] = [earlierMeeting, examWeek, travelWeekend]
+const workoutFeedback: Scenario = {
+  id: 'workout-feedback',
+  title: text('Workout check-in', '운동 체크인'),
+  summary: text(
+    'Log Wednesday’s easy run, or try skipping it for an assignment.',
+    '수요일 이지런을 기록해 보거나 과제 때문에 건너뛴 경우를 살펴봐요.',
+  ),
+  now: at(WED, '19:20'),
+  days: seoulDays,
+  profile,
+  events: classes(),
+  workouts: week(),
+  tasks,
+  awaitingCheckIn: ['wed-easy'],
+  steps: [],
+}
+
+export const scenarios: Scenario[] = [earlierMeeting, examWeek, travelWeekend, workoutFeedback]
 
 export type { ScenarioStep }

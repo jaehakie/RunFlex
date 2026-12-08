@@ -87,7 +87,7 @@ html[lang='ko'] body { word-break: keep-all; }
   white-space: nowrap;
 }
 
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button, a, select, summary { -webkit-tap-highlight-color: transparent; }
 button, summary { cursor: pointer; }
 svg { flex-shrink: 0; vertical-align: middle; }
@@ -218,6 +218,7 @@ button.link:hover:not(:disabled) { text-decoration: underline; background: trans
 .notice .notice-link { color: var(--sage-ink); white-space: nowrap; }
 .notice-close { grid-column: 3; padding-inline: 6px; min-width: 44px; background: transparent; border-color: transparent; color: inherit; }
 .notice-close:hover:not(:disabled) { background: var(--surface); }
+.storage-warning { margin: 13px 18px 0; }
 
 .page-heading { display: grid; gap: 7px; }
 .hero-date { font-size: .81rem; font-weight: 650; color: var(--muted); }
@@ -387,7 +388,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 .editor label { display: grid; gap: 4px; font-size: .84rem; font-weight: 650; }
 .editor .link { grid-column: 1 / -1; }
 
-input[type='time'], select {
+input[type='time'], input[type='number'], input[type='text'], input[type='date'], select, textarea {
   width: 100%;
   min-width: 0;
   min-height: 45px;
@@ -396,6 +397,17 @@ input[type='time'], select {
   border-radius: 11px;
   background: var(--surface);
 }
+
+.checkin-form { display: grid; gap: 12px; margin-block: 12px; }
+.checkin-form .field + .field { margin-top: 0; }
+.checkin-form .field > span, .checkin-tasks legend { font-weight: 650; }
+.checkin-tasks { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 12px; }
+.checkin-tasks legend { padding-inline: 3px; }
+.checkin-card { scroll-margin-top: calc(80px + env(safe-area-inset-top)); }
+.task-results { margin-top: 7px; }
+.workout-history { margin-top: 10px; }
+.workout-history > li { padding-block: 9px; border-top: 1px solid var(--border); }
+.history-note { white-space: pre-wrap; }
 
 .violations { display: grid; gap: 6px; margin: 12px 0 0; }
 .violations li { padding: 9px; border-radius: 10px; font-size: .82rem; }
@@ -435,7 +447,9 @@ input[type='time'], select {
 .scenarios legend { margin-bottom: 10px; padding: 0; font-size: 1.15rem; font-weight: 750; }
 .scenario { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 9px; border: 1px solid var(--border); border-radius: 13px; cursor: pointer; }
 .scenario.selected { border-color: var(--accent); background: var(--accent-soft); }
+.scenario:not(.selected) { align-items: center; }
 .scenario input { accent-color: var(--accent); margin: 5px 1px 0 0; width: 16px; height: 16px; }
+.scenario:not(.selected) input { margin-top: 0; }
 .scenario-copy { display: grid; gap: 3px; font-size: .92rem; }
 .simulation-time { margin-top: 6px; gap: 6px; }
 .steps-list { display: grid; gap: 6px; list-style: none; padding: 0; margin: 10px 0; }
@@ -443,7 +457,7 @@ input[type='time'], select {
 .steps-list li.next { color: var(--text); background: var(--sage); font-weight: 680; }
 .step-mark { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--surface-2); color: var(--muted); font-size: .75rem; font-weight: 710; }
 .steps-list li.next .step-mark { background: var(--surface); color: var(--sage-ink); }
-.simulation-steps > .primary, .simulation-steps > p + button:not(.primary) { margin-top: 10px; }
+.simulation-steps > .primary, .simulation-controls { margin-top: 10px; }
 
 .field { display: grid; gap: 7px; }
 .field + .field { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }

@@ -43,6 +43,7 @@ export function reasonText(s: AppState, lang: Lang, reason: Reason): string {
   const t = messages[lang]
   const fn = t.proposal.reason[reason.code]
   if (reason.code === 'conflict') return fn(eventTitle(s, lang, reason.eventId))
+  if (reason.code === 'high-effort') return fn(String(reason.effort))
   const other = findWorkout(s, reason.withWorkoutId)
   return fn(other ? t.workout[other.plannedType] : '')
 }
