@@ -48,7 +48,7 @@ export function SimulateView({ ui }: { ui: Ui }) {
         </fieldset>
       </section>
 
-      <section className="card simulation-steps">
+      {state.scenario.source !== 'google' && <section className="card simulation-steps">
         <h2>{t.simulate.steps}</h2>
         <p className="muted small simulation-time">
           <Clock3 size={15} aria-hidden="true" />{t.now} · {fmtDay(localDate(state.now, zone), lang)} {fmtTime(state.now, zone)} ({cityOf(zone, lang)})
@@ -74,7 +74,7 @@ export function SimulateView({ ui }: { ui: Ui }) {
             if (!saved || window.confirm(t.simulate.resetConfirm)) dispatch({ type: 'reset' })
           }}>{t.simulate.reset}</button>
         </div>
-      </section>
+      </section>}
     </div>
   )
 }

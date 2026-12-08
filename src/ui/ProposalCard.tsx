@@ -4,12 +4,13 @@ import { contextOf, type Change } from '../core/engine'
 import { MIN_RUN_MIN } from '../core/rules'
 import { todayIndex } from '../core/slots'
 import { taskStatus } from '../core/tasks'
-import { formatHM, minutesOfDay, parseHM } from '../core/time'
+import { formatHM, localDate, minutesOfDay, parseHM } from '../core/time'
 import type { Ui } from './App'
 import { changeLabel, eventTitle, range, reasonText, violationText, when, workoutWhen, zoneOfDay } from './describe'
+import { PlanExplanation } from './PlanExplanation'
 
 export function ProposalCard({ ui }: { ui: Ui }) {
-  const { state, dispatch, lang, t } = ui
+  const { state, dispatch, lang, t, calendar } = ui
   const p = state.pending!
   const [editing, setEditing] = useState<string | null>(null)
 
@@ -39,6 +40,11 @@ export function ProposalCard({ ui }: { ui: Ui }) {
         </ul>
       )}
 
+      {state.scenario.source === 'google' && calendar.status?.aiConfigured && calendar.status.calendarConnected &&
+        p.changes.length > 0 && blocking.length === 0 && (
+          <PlanExplanation key={JSON.stringify([lang, p.signature, p.reasons])} ui={ui} />
+        )}
+
       {p.violations.length > 0 && (
         <ul className="violations">
           {p.violations.map((v, i) => (
@@ -52,10 +58,17 @@ export function ProposalCard({ ui }: { ui: Ui }) {
       {p.questions.map((q) => {
         const r = when(state, lang, q.dayId, q.block.start, range(state, q.dayId, q.block))
         const tentative = q.kind === 'tentative-event'
+        const event = tentative && state.scenario.source === 'google' ? state.events.find((e) => e.id === q.eventId) : undefined
+        const zone = zoneOfDay(state, q.dayId)
+        const eventTime = event && (localDate(event.start, zone) === localDate(event.end, zone)
+          ? when(state, lang, localDate(event.start, zone), event.start, range(state, q.dayId, event))
+          : `${when(state, lang, localDate(event.start, zone), event.start)} – ${when(state, lang, localDate(event.end, zone), event.end)}`)
+        const question = eventTime ? t.calendar.tentativeQuestion(eventTime, r)
+          : tentative ? t.proposal.askTentative(eventTitle(state, lang, q.eventId), r) : t.proposal.askOutside(r)
         return (
           <div key={q.id} className="question">
             <p className="question-label"><CircleHelp size={17} aria-hidden="true" />{t.proposal.question}</p>
-            <p>{tentative ? t.proposal.askTentative(eventTitle(state, lang, q.eventId), r) : t.proposal.askOutside(r)}</p>
+            <p>{question}</p>
             <div className="row">
               <button type="button" onClick={() => dispatch({ type: 'answer', questionId: q.id, free: true })}>
                 {tentative ? t.proposal.tentativeFree : t.proposal.outsideYes}
@@ -89,7 +102,7 @@ export function ProposalCard({ ui }: { ui: Ui }) {
 
       <div className="proposal-footer">
         {applyHint && <p id="apply-hint" className="muted small">{applyHint}</p>}
-        <button type="button" className="primary" disabled={applyHint !== null} aria-describedby={applyHint ? 'apply-hint' : undefined} onClick={() => dispatch({ type: 'apply', proposalId: p.id })}>
+        <button type="button" className="primary" disabled={applyHint !== null || (state.scenario.source === 'google' && calendar.syncing)} aria-describedby={applyHint ? 'apply-hint' : undefined} onClick={() => dispatch({ type: 'apply', proposalId: p.id })}>
           {t.proposal.apply}<ArrowRight size={17} aria-hidden="true" />
         </button>
         <div className="actions">

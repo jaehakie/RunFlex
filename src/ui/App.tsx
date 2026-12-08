@@ -2,6 +2,7 @@ import { CalendarDays, ChevronRight, FlaskConical, House, Settings, X } from 'lu
 import { useEffect, useReducer, useRef, useState } from 'react'
 import type { AppState } from '../core/engine'
 import type { Lang } from '../core/types'
+import { useCalendar } from './calendar'
 import { messages, type Messages } from './i18n'
 import { SettingsView } from './SettingsView'
 import { SimulateView } from './SimulateView'
@@ -14,6 +15,7 @@ export interface Ui {
   dispatch: (action: WorkspaceAction) => void
   lang: Lang
   t: Messages
+  calendar: ReturnType<typeof useCalendar>
 }
 
 const LANG_KEY = 'runflex.lang'
@@ -37,9 +39,13 @@ export function App() {
   const state = workspace.current
   const [storageError, setStorageError] = useState(false)
   const [lang, setLang] = useState<Lang>(initialLang)
-  const [tab, setTab] = useState<Tab>('today')
+  const [tab, setTab] = useState<Tab>(() => new URLSearchParams(window.location.search).has('calendar') ? 'settings' : 'today')
   const [noticeOpen, setNoticeOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
+  const calendar = useCalendar(workspace.calendarMode, (action) => {
+    rawDispatch(action)
+    setNoticeOpen(true)
+  })
 
   useEffect(() => {
     setStorageError(!saveWorkspace(workspace))
@@ -55,6 +61,15 @@ export function App() {
   }, [lang])
 
   const dispatch = (action: WorkspaceAction) => {
+    if (action.type === 'apply' && state.scenario.source === 'google') {
+      const proposal = state.pending
+      if (!proposal) return
+      void calendar.sync(false, true).then((synced) => {
+        if (synced) rawDispatch({ ...action, scenarioId: state.scenario.id, signature: proposal.signature })
+      })
+      setNoticeOpen(true)
+      return
+    }
     rawDispatch(action)
     setNoticeOpen(action.type !== 'load' && action.type !== 'reset')
   }
@@ -66,7 +81,7 @@ export function App() {
   }
 
   const t = messages[lang]
-  const ui: Ui = { state, dispatch, lang, t }
+  const ui: Ui = { state, dispatch, lang, t, calendar }
   const quiet = state.notice === 'proposal-unchanged' || state.notice === 'still-dismissed' || state.notice === 'plan-still-valid'
   const notice = noticeOpen && state.notice && !quiet ? t.notice[state.notice] : null
 
@@ -87,6 +102,7 @@ export function App() {
       </header>
 
       {storageError && <p className="storage-warning alert" role="alert">{t.storageError}</p>}
+      {state.scenario.source === 'google' && calendar.problem === 'sync' && <p className="storage-warning alert" role="alert">{t.calendar.syncFailed}</p>}
 
       {notice && (
         <div className="notice" role="status">

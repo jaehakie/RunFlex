@@ -2,6 +2,7 @@ import { Clock3, Flag, Info, Languages, Settings } from 'lucide-react'
 import type { FormEvent } from 'react'
 import type { Lang } from '../core/types'
 import type { Ui } from './App'
+import { CalendarSettings } from './CalendarSettings'
 import { pick } from './i18n'
 
 const BUFFERS = [0, 10, 15, 20, 30]
@@ -14,6 +15,7 @@ export function SettingsView({ ui, lang, setLang }: { ui: Ui; lang: Lang; setLan
         <div className="section-icon sage"><Settings size={23} aria-hidden="true" /></div>
         <h1>{t.settings.title}</h1>
       </header>
+      <CalendarSettings ui={ui} />
       <RaceSettings key={JSON.stringify([ui.lang, state.race])} ui={ui} />
       <section className="card">
         <label className="field">

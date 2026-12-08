@@ -41,6 +41,7 @@ export function TodayView({ ui }: { ui: Ui }) {
           {zone !== homeZone && ` (${t.localTime(cityOf(zone, lang))})`}
         </p>
         <h1>{t.today.page}</h1>
+        {state.scenario.source === 'google' && <p className="muted small">{t.calendar.live}</p>}
       </div>
 
       <section className="workout-card card" aria-labelledby="today-title">

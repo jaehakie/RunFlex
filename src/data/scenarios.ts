@@ -1,7 +1,7 @@
 // Sample runner, training week and calendar for the Milestone 1 simulation. All values are
 // fictional, including the race date, and only exist to exercise the coaching flow.
 import type { Scenario, ScenarioStep } from '../core/engine'
-import { parseHM, zonedToInstant, type Instant } from '../core/time'
+import { addDays, dayRange, localDate, parseHM, weekdayOf, zonedToInstant, type Instant } from '../core/time'
 import type { CalendarEvent, LocalizedText, PlanDay, PrepTask, Profile, Workout, WorkoutType } from '../core/types'
 
 export const SEOUL = 'Asia/Seoul'
@@ -47,13 +47,14 @@ function workout(id: string, type: WorkoutType, date: string, hm: string, durati
   }
 }
 
-function week(weekendZone = SEOUL): Workout[] {
+function week(weekendZone = SEOUL, dates = WEEK, weekdayZone = SEOUL): Workout[] {
+  const [, tue, wed, thu, , sat, sun] = dates as [string, string, string, string, string, string, string]
   return [
-    workout('tue-tempo', 'tempo', TUE, '18:30', 45),
-    workout('wed-easy', 'easy', WED, '18:30', 40),
-    workout('thu-intervals', 'intervals', THU, '18:30', 45),
-    workout('sat-long', 'long', SAT, '15:30', 100, weekendZone),
-    workout('sun-easy', 'easy', SUN, '07:30', 40, weekendZone),
+    workout('tue-tempo', 'tempo', tue, '18:30', 45, weekdayZone),
+    workout('wed-easy', 'easy', wed, '18:30', 40, weekdayZone),
+    workout('thu-intervals', 'intervals', thu, '18:30', 45, weekdayZone),
+    workout('sat-long', 'long', sat, '15:30', 100, weekendZone),
+    workout('sun-easy', 'easy', sun, '07:30', 40, weekendZone),
   ]
 }
 
@@ -233,5 +234,24 @@ const workoutFeedback: Scenario = {
 }
 
 export const scenarios: Scenario[] = [earlierMeeting, examWeek, travelWeekend, workoutFeedback]
+
+export function calendarWeek(now: Instant, zone: string) {
+  const today = localDate(now, zone)
+  const monday = addDays(today, -((weekdayOf(today) + 6) % 7))
+  const dates = Array.from({ length: 7 }, (_, day) => addDays(monday, day))
+  return { monday, dates, from: dayRange(monday, zone).start, to: dayRange(dates[6]!, zone).end }
+}
+
+/** A live week uses the starter workouts on real dates. Older days carry no fictional finishes. */
+export function liveCalendarScenario(key: string, startedAt: Instant, zone: string): Scenario {
+  const { monday, dates } = calendarWeek(startedAt, zone)
+  const workouts = week(zone, dates, zone).filter((w) => w.start! >= startedAt)
+  return {
+    id: `google-${key}-${monday}`, source: 'google', title: text('Google Calendar', 'Google 캘린더'),
+    summary: text('Training with your primary calendar', 'Google 기본 캘린더로 훈련 계획을 확인해요.'),
+    now: startedAt, days: dates.map((id) => ({ id, zone })), profile: { ...profile, homeZone: zone },
+    events: [], workouts, tasks: tasks.filter((task) => workouts.some((w) => w.id === task.workoutId)), steps: [],
+  }
+}
 
 export type { ScenarioStep }

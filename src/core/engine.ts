@@ -37,6 +37,7 @@ export interface ScenarioStep {
 
 export interface Scenario {
   id: string
+  source?: 'google'
   title: LocalizedText
   summary: LocalizedText
   now: Instant
@@ -115,8 +116,9 @@ export interface AppState {
 export type Action =
   | { type: 'play-step' }
   | { type: 'advance-day' }
+  | { type: 'sync-calendar'; now: Instant; events?: CalendarEvent[] }
   | { type: 'reset' }
-  | { type: 'apply'; proposalId?: string }
+  | { type: 'apply'; proposalId?: string; scenarioId?: string; signature?: string }
   | { type: 'dismiss' }
   | { type: 'review' }
   | { type: 'answer'; questionId: string; free: boolean }
@@ -354,8 +356,15 @@ export function reduce(s: AppState, action: Action): AppState {
     }
 
     case 'advance-day': {
+      if (s.scenario.source === 'google') return s
       const next = s.scenario.days[todayIndex(contextOf(s)) + 1]
       return next ? evaluate({ ...s, now: zonedToInstant(next.id, 8 * 60, next.zone) }) : s
+    }
+
+    case 'sync-calendar': {
+      if (s.scenario.source !== 'google' || action.now < s.now || (action.now === s.now && !action.events)) return s
+      const events = action.events ?? s.events
+      return evaluate({ ...s, now: action.now, events, answers: action.events ? forgetAnswers(s.answers, s.events, events) : s.answers })
     }
 
     case 'reset':
@@ -363,7 +372,8 @@ export function reduce(s: AppState, action: Action): AppState {
 
     case 'apply': {
       const p = s.pending
-      if (!p || (action.proposalId && action.proposalId !== p.id)) return s
+      if (!p || (action.proposalId && action.proposalId !== p.id) || (action.scenarioId && action.scenarioId !== s.scenario.id) ||
+          (action.signature && action.signature !== p.signature)) return s
       if (p.questions.length > 0 || p.violations.some((v) => v.severity === 'block')) return s
       const plan = { workouts: p.workouts, version: s.plan.version + 1 }
       const conflicts = findConflicts(contextOf(s), plan.workouts)
