@@ -1,13 +1,14 @@
+import { contextOf } from '../core/engine'
+import { todayIndex } from '../core/slots'
 import { localDate } from '../core/time'
 import { scenarios } from '../data/scenarios'
 import type { Ui } from './App'
-import { zoneOfDay } from './describe'
 import { cityOf, fmtDay, fmtTime, pick } from './i18n'
 
 export function SimulateView({ ui }: { ui: Ui }) {
   const { state, dispatch, lang, t } = ui
   const steps = state.scenario.steps
-  const zone = zoneOfDay(state, localDate(state.now, state.scenario.profile.homeZone))
+  const zone = state.scenario.days[todayIndex(contextOf(state))]?.zone ?? state.scenario.profile.homeZone
   const done = state.stepIndex >= steps.length
 
   return (

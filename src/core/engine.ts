@@ -1,4 +1,4 @@
-import { findConflicts, planChanges, sameWorkout, type Conflict, type Question, type Reason } from './planner'
+import { findConflicts, planChanges, questionsForPlan, sameWorkout, type Conflict, type Question, type Reason } from './planner'
 import { validatePlan, type Violation } from './rules'
 import { todayIndex } from './slots'
 import { MIN, zonedToInstant, type Instant } from './time'
@@ -56,6 +56,8 @@ export interface Proposal {
   id: string
   /** Identifies the content, so a recalculation that lands on the same plan keeps the proposal. */
   signature: string
+  /** The automatic proposal this preview was based on, before any runner edits. */
+  sourceSignature: string | null
   workouts: Workout[]
   reasons: Record<string, Reason>
   questions: Question[]
@@ -98,7 +100,7 @@ export interface AppState {
 export type Action =
   | { type: 'play-step' }
   | { type: 'reset' }
-  | { type: 'apply' }
+  | { type: 'apply'; proposalId?: string }
   | { type: 'dismiss' }
   | { type: 'review' }
   | { type: 'answer'; questionId: string; free: boolean }
@@ -148,7 +150,7 @@ export function initState(scenario: Scenario, settings: Settings = DEFAULT_SETTI
 
 function signatureOf(workouts: Workout[], questions: Question[]): string {
   const plan = workouts.map((w) => [w.id, w.type, w.durationMin, w.dayId, w.start, w.status].join('|'))
-  return JSON.stringify([plan, questions.map((q) => q.id)])
+  return JSON.stringify([plan, questions])
 }
 
 function kindOf(before: Workout | null, after: Workout): ChangeKind {
@@ -186,11 +188,14 @@ function buildProposal(
   reasons: Record<string, Reason>,
   questions: Question[],
   edited: boolean,
+  sourceSignature: string | null = null,
 ): Proposal {
   const ctx = contextOf(s)
+  const signature = signatureOf(workouts, questions)
   return {
     id: `p${s.seq + 1}`,
-    signature: signatureOf(workouts, questions),
+    signature,
+    sourceSignature: edited ? sourceSignature : signature,
     workouts,
     reasons,
     questions,
@@ -205,17 +210,25 @@ function evaluate(s: AppState): AppState {
   const ctx = contextOf(s)
   const conflicts = findConflicts(ctx, s.plan.workouts)
   const draft = planChanges(ctx, s.plan.workouts, s.tasks)
+  const signature = draft ? signatureOf(draft.workouts, draft.questions) : null
+
+  if (s.pending?.edited && s.pending.sourceSignature === signature) {
+    const pending = refreshProposal(s, s.pending, signature)
+    if (!pending.violations.some((v) => v.severity === 'block')) {
+      return { ...s, conflicts, pending, notice: pending.signature === s.pending.signature ? 'proposal-unchanged' : 'proposal-updated' }
+    }
+  }
 
   if (!draft) {
     const notice: Notice = s.pending ? 'proposal-withdrawn' : 'plan-still-valid'
     return { ...s, conflicts, pending: null, dismissed: null, notice }
   }
 
-  const signature = signatureOf(draft.workouts, draft.questions)
   if (s.dismissed === signature) return { ...s, conflicts, pending: null, notice: 'still-dismissed' }
-  if (s.pending && s.pending.signature === signature) return { ...s, conflicts, notice: 'proposal-unchanged' }
-
   const proposal = buildProposal(s, draft.workouts, draft.reasons, draft.questions, false)
+  if (s.pending && s.pending.signature === signature) {
+    return { ...s, conflicts, pending: { ...proposal, id: s.pending.id }, notice: 'proposal-unchanged' }
+  }
   return {
     ...s,
     conflicts,
@@ -229,8 +242,11 @@ function evaluate(s: AppState): AppState {
 function applyOps(events: CalendarEvent[], ops: EventOp[]): CalendarEvent[] {
   let next = events.map((e) => ({ ...e }))
   for (const op of ops) {
-    if (op.op === 'add') next.push({ ...op.event })
-    else if (op.op === 'remove') next = next.filter((e) => e.id !== op.id)
+    if (op.op === 'add') {
+      const index = next.findIndex((e) => e.id === op.event.id)
+      if (index < 0) next.push({ ...op.event })
+      else next[index] = { ...op.event }
+    } else if (op.op === 'remove') next = next.filter((e) => e.id !== op.id)
     else if (op.op === 'move') next = next.map((e) => (e.id === op.id ? { ...e, start: op.start, end: op.end } : e))
     else next = next.map((e) => (e.id === op.id ? { ...e, status: op.status } : e))
   }
@@ -238,19 +254,25 @@ function applyOps(events: CalendarEvent[], ops: EventOp[]): CalendarEvent[] {
 }
 
 /** Answers about an event no longer hold once the event itself changes. */
-function forgetAnswers(answers: Answers, ops: EventOp[]): Answers {
-  const touched = new Set(ops.map((op) => (op.op === 'add' ? op.event.id : op.id)))
-  const events = Object.fromEntries(Object.entries(answers.events).filter(([id]) => !touched.has(id)))
+function forgetAnswers(answers: Answers, before: CalendarEvent[], after: CalendarEvent[]): Answers {
+  const events = Object.fromEntries(Object.entries(answers.events).filter(([id]) => {
+    const old = before.find((e) => e.id === id)
+    const next = after.find((e) => e.id === id)
+    return old && next && old.start === next.start && old.end === next.end && old.status === next.status
+  }))
   return { events, ranges: answers.ranges }
+}
+
+function refreshProposal(s: AppState, p: Proposal, sourceSignature = p.sourceSignature): Proposal {
+  const questions = questionsForPlan(contextOf(s), p.workouts, s.plan.workouts)
+  return { ...buildProposal(s, p.workouts, p.reasons, questions, p.edited, sourceSignature), id: p.id }
 }
 
 function editProposal(s: AppState, p: Proposal, update: (w: Workout) => Workout, reason: Reason, workoutIds: string[]): AppState {
   const workouts = p.workouts.map((w) => (workoutIds.includes(w.id) ? update({ ...w }) : w))
   const reasons = { ...p.reasons }
   for (const id of workoutIds) reasons[id] = reason
-  const questions = p.questions.filter((q) => !workoutIds.includes(q.workoutId))
-  const proposal = buildProposal(s, workouts, reasons, questions, true)
-  return { ...s, pending: { ...proposal, id: p.id }, notice: 'proposal-updated' }
+  return { ...s, pending: refreshProposal(s, { ...p, workouts, reasons, edited: true }), notice: 'proposal-updated' }
 }
 
 export function reduce(s: AppState, action: Action): AppState {
@@ -258,12 +280,13 @@ export function reduce(s: AppState, action: Action): AppState {
     case 'play-step': {
       const step = s.scenario.steps[s.stepIndex]
       if (!step) return s
+      const events = applyOps(s.events, step.ops)
       const next: AppState = {
         ...s,
         stepIndex: s.stepIndex + 1,
         now: step.now ?? s.now,
-        events: applyOps(s.events, step.ops),
-        answers: forgetAnswers(s.answers, step.ops),
+        events,
+        answers: forgetAnswers(s.answers, s.events, events),
       }
       if (step.now !== undefined) next.plan = { ...s.plan, workouts: completePast(s.plan.workouts, step.now) }
       return evaluate(next)
@@ -274,7 +297,8 @@ export function reduce(s: AppState, action: Action): AppState {
 
     case 'apply': {
       const p = s.pending
-      if (!p || p.questions.length > 0 || p.violations.some((v) => v.severity === 'block')) return s
+      if (!p || (action.proposalId && action.proposalId !== p.id)) return s
+      if (p.questions.length > 0 || p.violations.some((v) => v.severity === 'block')) return s
       const plan = { workouts: p.workouts, version: s.plan.version + 1 }
       const conflicts = findConflicts(contextOf(s), plan.workouts)
       return { ...s, plan, conflicts, pending: null, dismissed: null, notice: 'applied' }
@@ -282,7 +306,7 @@ export function reduce(s: AppState, action: Action): AppState {
 
     case 'dismiss':
       if (!s.pending) return s
-      return { ...s, pending: null, dismissed: s.pending.signature, notice: 'dismissed' }
+      return { ...s, pending: null, dismissed: s.pending.sourceSignature, notice: 'dismissed' }
 
     case 'review': {
       const reviewed = evaluate({ ...s, dismissed: null, pending: null })
@@ -290,12 +314,19 @@ export function reduce(s: AppState, action: Action): AppState {
     }
 
     case 'answer': {
-      const q = s.pending?.questions.find((x) => x.id === action.questionId)
-      if (!q) return s
+      const p = s.pending
+      const q = p?.questions.find((x) => x.id === action.questionId)
+      if (!p || !q) return s
       const answers: Answers =
         q.kind === 'tentative-event'
           ? { ...s.answers, events: { ...s.answers.events, [q.eventId]: action.free ? 'free' : 'busy' } }
           : { ...s.answers, ranges: [...s.answers.ranges, { interval: q.block, free: action.free }] }
+      if (action.free && p.changes.length) {
+        const next = { ...s, answers }
+        const draft = p.edited ? planChanges(contextOf(next), s.plan.workouts, s.tasks) : null
+        const sourceSignature = draft ? signatureOf(draft.workouts, draft.questions) : null
+        return { ...next, pending: refreshProposal(next, p, sourceSignature), notice: 'proposal-updated' }
+      }
       const next = evaluate({ ...s, answers })
       return next.notice === 'proposal-replaced' ? { ...next, notice: 'proposal-updated' } : next
     }
@@ -303,7 +334,7 @@ export function reduce(s: AppState, action: Action): AppState {
     case 'edit': {
       const p = s.pending
       const target = p?.workouts.find((w) => w.id === action.workoutId)
-      if (!p || !target || target.dayId === null) return s
+      if (!p || !target || target.status !== 'planned' || target.start === null || target.start < s.now || target.dayId === null) return s
       const day = s.scenario.days.find((d) => d.id === target.dayId)!
       return editProposal(
         s,
@@ -326,14 +357,15 @@ export function reduce(s: AppState, action: Action): AppState {
         .filter((w) => w.dayId === day.id && w.status === 'planned' && w.start !== null && w.start >= s.now)
         .map((w) => w.id)
       if (ids.length === 0) return s
-      const p = s.pending ?? { ...buildProposal(s, s.plan.workouts, {}, [], true), id: `p${s.seq + 1}` }
+      const p = s.pending ?? buildProposal(s, s.plan.workouts, {}, [], true, s.dismissed)
       const next = editProposal(s, p, (x) => ({ ...x, status: 'dropped', start: null, dayId: null }), { code: 'rest-chosen' }, ids)
       return s.pending ? next : { ...next, seq: s.seq + 1, notice: 'new-proposal' }
     }
 
     case 'set-buffer': {
       const bufferMin = Math.max(0, Math.round(action.bufferMin / 5) * 5)
-      return evaluate({ ...s, settings: { ...s.settings, bufferMin }, pending: null, dismissed: null })
+      if (!Number.isFinite(bufferMin) || bufferMin === s.settings.bufferMin) return s
+      return evaluate({ ...s, settings: { ...s.settings, bufferMin } })
     }
   }
 }

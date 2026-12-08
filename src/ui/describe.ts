@@ -13,9 +13,9 @@ export function zoneOfDay(s: AppState, dayId: string): string {
 }
 
 /** "Sat 12 Dec 15:30", with the city added when the day is spent away from home. */
-export function when(s: AppState, lang: Lang, dayId: string, start: number): string {
+export function when(s: AppState, lang: Lang, dayId: string, start: number, timeLabel?: string): string {
   const zone = zoneOfDay(s, dayId)
-  const text = `${fmtDay(dayId, lang)} ${fmtTime(start, zone)}`
+  const text = `${fmtDay(dayId, lang)} ${timeLabel ?? fmtTime(start, zone)}`
   return zone === s.scenario.profile.homeZone ? text : `${text} (${messages[lang].localTime(cityOf(zone, lang))})`
 }
 
@@ -50,7 +50,10 @@ export function reasonText(s: AppState, lang: Lang, reason: Reason): string {
 export function changeLabel(lang: Lang, c: Change): string {
   const t = messages[lang]
   if (c.kind === 'drop') return c.before && isHard(c.before.type) ? t.proposal.skipHard : t.proposal.skipEasy
-  if (c.kind === 'move-resize' && c.before && c.after.durationMin > c.before.durationMin) return t.proposal.lengthen
+  if (c.before && c.after.durationMin > c.before.durationMin) {
+    if (c.kind === 'resize') return t.proposal.lengthen
+    if (c.kind === 'move-resize') return t.proposal.moveLengthen
+  }
   return t.proposal.kind[c.kind]
 }
 

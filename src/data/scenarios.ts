@@ -201,6 +201,7 @@ const travelWeekend: Scenario = {
     {
       id: 'field-trip',
       title: text('Weekend field trip added', '주말 현장 학습 추가'),
+      now: at(SAT, '08:00', SYDNEY),
       ops: [
         { op: 'add', event: event('trip-sat', text('Field trip: Blue Mountains', '현장 학습: 블루마운틴'), SAT, '13:00', '21:30', 'busy', SYDNEY) },
         { op: 'add', event: event('trip-sun', text('Field trip: Blue Mountains', '현장 학습: 블루마운틴'), SUN, '07:00', '17:00', 'busy', SYDNEY) },

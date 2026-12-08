@@ -1,9 +1,11 @@
 import { MIN_LONG_MIN, MIN_RUN_MIN, hardNeighbour, validatePlan } from './rules'
 import {
   GRID_MIN,
+  classifyBlock,
   dayIndex,
   findPlacements,
   isBlocking,
+  isUncertain,
   maxDurationOn,
   todayIndex,
   type Placement,
@@ -38,6 +40,29 @@ export interface Conflict {
   eventId: string
 }
 
+/** Derive confirmation questions from the final buffered times and the latest answers. */
+export function questionsForPlan(ctx: PlanContext, workouts: Workout[], base: Workout[]): Question[] {
+  const questions: Question[] = []
+  const askedEvents = new Set<string>()
+  for (const w of workouts) {
+    if (w.status !== 'planned' || w.start === null || w.start < ctx.now || w.dayId === null) continue
+    const day = ctx.days.find((d) => d.id === w.dayId)!
+    const block = workoutBlock(w, ctx.settings)!
+    const uncertain = ctx.events.filter((e) => isUncertain(ctx, e) && overlaps(e, block))
+    for (const event of uncertain) {
+      if (askedEvents.has(event.id)) continue
+      askedEvents.add(event.id)
+      questions.push({ id: `event:${event.id}`, kind: 'tentative-event', eventId: event.id, workoutId: w.id, dayId: day.id, block })
+    }
+    const before = base.find((x) => x.id === w.id)
+    if (uncertain.length || (before && sameWorkout(before, w))) continue
+    if (classifyBlock(ctx, day, block).level === 'candidate') {
+      questions.push({ id: `range:${w.id}:${block.start}:${block.end}`, kind: 'outside-preferred', workoutId: w.id, dayId: day.id, block })
+    }
+  }
+  return questions
+}
+
 /** Upcoming planned runs whose time, including the buffer, a busy event now overlaps. */
 export function findConflicts(ctx: PlanContext, workouts: Workout[]): Conflict[] {
   const conflicts: Conflict[] = []
@@ -55,8 +80,8 @@ interface Request {
   reason: Reason
   /** Day the workout should try first: where it was, or where its swap partner came from. */
   preferDayIdx: number | null
-  /** Only act when the workout can get its full planned length back. */
-  improveOnly?: boolean
+  /** For an open prep task, only move its workout if it can carry at least one open task. */
+  minTaskDuration?: number
 }
 
 interface Option {
@@ -81,7 +106,6 @@ export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]
   const today = todayIndex(ctx)
   const work = base.map((w) => ({ ...w }))
   const reasons: Record<string, Reason> = {}
-  const questions: Question[] = []
   /** Workouts placed in this round. They are not moved again to make room for another. */
   const settled = new Set<string>()
   const byId = (id: string) => work.find((w) => w.id === id)
@@ -96,9 +120,14 @@ export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]
   for (const task of tasks) {
     if (taskStatus(task, base) !== 'open') continue
     const carrier = byId(task.workoutId)
-    if (!carrier || carrier.status === 'completed' || queue.some((q) => q.id === carrier.id)) continue
+    if (!carrier || carrier.status === 'completed') continue
     if (carrier.start !== null && carrier.start < ctx.now) continue
-    queue.push({ id: carrier.id, reason: { code: 'opportunity' }, preferDayIdx: null, improveOnly: true })
+    const request = queue.find((q) => q.id === carrier.id)
+    if (!request) {
+      queue.push({ id: carrier.id, reason: { code: 'opportunity' }, preferDayIdx: null, minTaskDuration: task.minDurationMin })
+    } else if (request.minTaskDuration !== undefined) {
+      request.minTaskDuration = Math.min(request.minTaskDuration, task.minDurationMin)
+    }
   }
   const homeIdx = (w: Workout) => dayIndex(ctx, w.homeDayId)
   queue.sort((a, b) => {
@@ -115,13 +144,6 @@ export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]
     w.status = 'planned'
     settled.add(w.id)
     reasons[w.id] = reason
-    if (p.certainty.level !== 'candidate') return
-    if (p.certainty.why === 'tentative-event') {
-      const { eventId } = p.certainty
-      questions.push({ id: `event:${eventId}`, kind: 'tentative-event', eventId, workoutId: w.id, dayId: p.dayId, block: p.block })
-    } else {
-      questions.push({ id: `range:${w.id}:${p.block.start}`, kind: 'outside-preferred', workoutId: w.id, dayId: p.dayId, block: p.block })
-    }
   }
 
   const drop = (w: Workout, reason: Reason) => {
@@ -182,22 +204,24 @@ export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]
       place(w, o.placement, w.plannedType, req.reason)
     }
 
-    const full = optionsFor(() => w.plannedDurationMin).sort(better)[0]
+    const minTaskDuration = req.minTaskDuration ?? 0
+    const full = w.plannedDurationMin >= minTaskDuration ? optionsFor(() => w.plannedDurationMin).sort(better)[0] : undefined
     if (full) {
       const unchanged = full.placement.start === w.start && w.durationMin === w.plannedDurationMin && w.type === w.plannedType
       if (!unchanged) commit(full)
       return
     }
-    if (req.improveOnly) return
-
     if (w.plannedType === 'long') {
+      const minimum = Math.max(MIN_LONG_MIN, minTaskDuration)
       const shorter = optionsFor((d) => {
         const max = maxDurationOn(ctx, ctx.days[d.dayIdx]!, work, { ignoreIds: d.ignoreIds, cap: w.plannedDurationMin - GRID_MIN })
-        return max >= MIN_LONG_MIN ? max : 0
+        return max >= minimum ? max : 0
       }).sort((a, b) => b.placement.durationMin - a.placement.durationMin || better(a, b))[0]
       if (shorter) return commit(shorter)
+      if (req.minTaskDuration !== undefined) return
       return drop(w, req.reason)
     }
+    if (req.minTaskDuration !== undefined) return
 
     // A tempo or interval session that cannot move keeps the habit as an easy run on its day.
     const day = ctx.days[originIdx]
@@ -245,9 +269,8 @@ export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]
   }
 
   const changed = work.length !== base.length || work.some((w, i) => !sameWorkout(w, base[i]!))
-  if (!changed) return null
-  const kept = questions.filter((q) => byId(q.workoutId)?.status === 'planned')
-  return { workouts: work, reasons, questions: kept }
+  const questions = questionsForPlan(ctx, work, base)
+  return changed || questions.length ? { workouts: work, reasons, questions } : null
 }
 
 /**

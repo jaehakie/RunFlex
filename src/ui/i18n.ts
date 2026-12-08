@@ -9,6 +9,8 @@ const en = {
   appName: 'RunFlex',
   tagline: 'Running coach for changing schedules',
   tabs: { today: 'Today', week: 'Week', simulate: 'Simulate', settings: 'Settings' },
+  navigation: 'Sections',
+  close: 'Close notification',
   min: (n: number) => `${n} min`,
   raceIn: (race: string, days: number) => `${race} in ${days} days`,
   now: 'Now',
@@ -48,6 +50,8 @@ const en = {
 
   today: {
     title: 'Today',
+    recommendation: 'Today’s recommendation',
+    compare: 'Compare plan changes',
     rest: 'Rest day.',
     done: 'Today’s run is done.',
     next: (what: string) => `Next: ${what}`,
@@ -59,7 +63,7 @@ const en = {
     tentative: (event: string) => `This overlaps “${event}”, which is not confirmed yet.`,
     outside: 'This is outside your usual training times.',
     conflict: (workout: string, time: string, event: string) => `Your ${workout} at ${time} now overlaps “${event}”.`,
-    seeProposal: 'See the suggested update above.',
+    seeProposal: 'Review the suggested update.',
     dismissedHint: 'You dismissed the suggestion, so the plan still has this conflict.',
     review: 'Review suggestion',
     purpose: 'Purpose',
@@ -79,6 +83,9 @@ const en = {
     completed: 'Done',
     tentative: 'tentative',
     proposed: 'Suggested',
+    accepted: 'Accepted',
+    conflict: (event: string) => `Conflict with ${event}`,
+    changed: 'change proposed',
     leaves: 'moves away',
     dropped: 'skipped',
     showing: 'Accepted plan, with the pending suggestion marked',
@@ -86,6 +93,8 @@ const en = {
 
   tasks: {
     title: 'Race preparation',
+    accepted: 'Accepted plan',
+    proposed: 'Proposed plan',
     kind: {
       'fueling-rehearsal': 'Fueling rehearsal',
       'late-run-check': 'Late-run check-in',
@@ -122,11 +131,12 @@ const en = {
       restore: 'Back on the plan',
       add: 'Add',
     } satisfies Record<ChangeKind, string>,
-    lengthen: 'Move and lengthen',
+    lengthen: 'Lengthen',
+    moveLengthen: 'Move and lengthen',
     skipEasy: 'Rest day instead',
     skipHard: 'Skip this week',
     question: 'Needs your answer',
-    askTentative: (event: string, range: string) => `Is “${event}” happening? This run needs ${range}.`,
+    askTentative: (event: string, range: string) => `Is “${event}” happening? This run needs ${range}, including the buffer.`,
     askOutside: (range: string) => `${range} is outside your usual training times. Can you run then?`,
     tentativeFree: 'Not happening, I’m free',
     tentativeBusy: 'It’s on',
@@ -149,6 +159,7 @@ const en = {
     'in-past': () => 'That time has already passed.',
     'outside-day-window': () => 'Outside the hours you train (06:00–21:30).',
     'overlap-event': (event: string) => `Runs into “${event}”, including the buffer.`,
+    'unavailable-range': () => 'Overlaps time you marked as unavailable.',
     'too-short': () => 'Shorter than 20 minutes.',
     spike: (limit: string) =>
       `More than 10% longer than your longest run in the past 30 days (limit ${limit}). Big jumps in a single run raise injury risk.`,
@@ -188,7 +199,7 @@ const en = {
     bufferHint: 'Time around each run for getting ready and cleaning up. A third goes before the run.',
     about: 'About this prototype',
     aboutText:
-      'Milestone 1 prototype with a sample calendar and a fictional runner. Nothing is saved: reloading starts the scenario again. Explanations come from templates, not a language model.',
+      'This prototype uses a sample calendar and a fictional runner. Reloading resets the scenario and plan. The browser remembers your language preference.',
   },
 }
 
@@ -198,6 +209,8 @@ const ko: Messages = {
   appName: 'RunFlex',
   tagline: '일정이 바뀌어도 이어가는 러닝 코치',
   tabs: { today: '오늘', week: '이번 주', simulate: '시뮬레이션', settings: '설정' },
+  navigation: '주 메뉴',
+  close: '알림 닫기',
   min: (n) => `${n}분`,
   raceIn: (race, days) => `${race}까지 ${days}일`,
   now: '현재',
@@ -231,6 +244,8 @@ const ko: Messages = {
 
   today: {
     title: '오늘',
+    recommendation: '오늘의 추천 운동',
+    compare: '계획 변경 비교',
     rest: '쉬는 날입니다.',
     done: '오늘 운동을 마쳤습니다.',
     next: (what) => `다음: ${what}`,
@@ -240,7 +255,7 @@ const ko: Messages = {
     tentative: (event) => `아직 확정되지 않은 “${event}” 일정과 겹칩니다.`,
     outside: '평소 훈련 시간대를 벗어납니다.',
     conflict: (workout, time, event) => `${time} ${workout}이 “${event}” 일정과 겹치게 됐습니다.`,
-    seeProposal: '위의 변경 제안을 확인하세요.',
+    seeProposal: '변경 제안을 확인하세요.',
     dismissedHint: '제안을 거절해서 계획에 이 충돌이 남아 있습니다.',
     review: '제안 다시 보기',
     purpose: '목적',
@@ -258,6 +273,9 @@ const ko: Messages = {
     completed: '완료',
     tentative: '미정',
     proposed: '제안',
+    accepted: '확정',
+    conflict: (event) => `${event} 일정과 충돌`,
+    changed: '변경 제안 있음',
     leaves: '다른 날로 이동',
     dropped: '건너뜀',
     showing: '확정된 계획에 대기 중인 제안을 표시했습니다',
@@ -265,7 +283,9 @@ const ko: Messages = {
 
   tasks: {
     title: '대회 준비',
-    kind: { 'fueling-rehearsal': '보급 리허설', 'late-run-check': '후반 컨디션 점검' },
+    accepted: '확정 계획',
+    proposed: '제안된 계획',
+    kind: { 'fueling-rehearsal': '보급 연습', 'late-run-check': '후반 컨디션 점검' },
     detail: {
       'fueling-rehearsal': '대회 날 계획대로 달리는 중에 탄수화물과 수분을 섭취해 봅니다.',
       'late-run-check': '마지막 20분 동안 다리와 자세가 어떤지 기록합니다.',
@@ -298,11 +318,12 @@ const ko: Messages = {
       restore: '다시 추가',
       add: '추가',
     },
-    lengthen: '이동 및 연장',
+    lengthen: '연장',
+    moveLengthen: '이동 및 연장',
     skipEasy: '대신 휴식',
     skipHard: '이번 주는 건너뜀',
     question: '답변이 필요합니다',
-    askTentative: (event, range) => `“${event}” 일정이 진행되나요? 이 운동에는 ${range} 시간이 필요합니다.`,
+    askTentative: (event, range) => `“${event}” 일정이 진행되나요? 준비와 정리를 포함해 ${range} 시간이 필요합니다.`,
     askOutside: (range) => `${range} 시간대는 평소 훈련 시간이 아닙니다. 이때 달릴 수 있나요?`,
     tentativeFree: '안 해요, 시간 돼요',
     tentativeBusy: '진행해요',
@@ -325,6 +346,7 @@ const ko: Messages = {
     'in-past': () => '이미 지난 시간입니다.',
     'outside-day-window': () => '훈련 가능한 시간(06:00–21:30)을 벗어납니다.',
     'overlap-event': (event) => `버퍼를 포함하면 “${event}” 일정과 겹칩니다.`,
+    'unavailable-range': () => '시간이 없다고 답한 구간과 겹칩니다.',
     'too-short': () => '20분보다 짧습니다.',
     spike: (limit) => `최근 30일 최장 런보다 10% 넘게 깁니다(한도 ${limit}). 한 번에 크게 늘리면 부상 위험이 높아집니다.`,
     'overlap-workout': () => '다른 운동과 겹칩니다.',
@@ -363,7 +385,7 @@ const ko: Messages = {
     bufferHint: '운동 전후로 준비하고 정리하는 시간입니다. 3분의 1은 운동 전에 둡니다.',
     about: '이 프로토타입에 대해',
     aboutText:
-      '샘플 캘린더와 가상의 러너로 만든 마일스톤 1 프로토타입입니다. 저장 기능이 없어 새로고침하면 시나리오가 처음부터 시작됩니다. 설명은 언어 모델이 아닌 템플릿으로 만듭니다.',
+      '샘플 캘린더와 가상의 러너로 만든 프로토타입입니다. 새로고침하면 시나리오와 계획이 초기화됩니다. 언어 설정은 브라우저에 저장됩니다.',
   },
 }
 

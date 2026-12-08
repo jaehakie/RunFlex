@@ -1,5 +1,5 @@
 import { contextOf, type AppState } from './engine'
-import type { Conflict } from './planner'
+import { findConflicts, type Conflict } from './planner'
 import { classifyBlock, freeIntervals, todayIndex, type Certainty } from './slots'
 import { taskStatus } from './tasks'
 import { contains, type Interval } from './time'
@@ -34,12 +34,12 @@ function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 }
 
-/** The daily briefing, always read from the accepted plan. */
-export function briefingOf(s: AppState): Briefing {
+/** Brief the accepted plan by default, or an explicitly selected preview. */
+export function briefingOf(s: AppState, workouts = s.plan.workouts): Briefing {
   const ctx = contextOf(s)
   const idx = todayIndex(ctx)
   const day = ctx.days[idx] ?? null
-  const workouts = s.plan.workouts
+  const conflicts = workouts === s.plan.workouts ? s.conflicts : findConflicts(ctx, workouts)
   const active = workouts.filter((w) => w.status !== 'dropped')
   const done = active.filter((w) => w.status === 'completed')
 
@@ -61,8 +61,8 @@ export function briefingOf(s: AppState): Briefing {
       block,
       window,
       certainty: classifyBlock(ctx, day, block),
-      conflict: s.conflicts.find((c) => c.workoutId === upcomingToday.id),
-      tasks: s.tasks.filter((t) => t.workoutId === upcomingToday.id),
+      conflict: conflicts.find((c) => c.workoutId === upcomingToday.id),
+      tasks: s.tasks.filter((t) => t.workoutId === upcomingToday.id && taskStatus(t, workouts) === 'scheduled'),
     }
   }
 

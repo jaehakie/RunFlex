@@ -1,14 +1,24 @@
 import { briefingOf } from '../core/briefing'
+import { sameWorkout } from '../core/planner'
 import { LONG_SHARE_GUIDE, longRunShare } from '../core/rules'
 import { localDate, MIN } from '../core/time'
 import type { Ui } from './App'
-import { eventTitle, when, workoutWhen } from './describe'
+import { eventTitle, reasonText, workoutWhen } from './describe'
 import { cityOf, fmtDay, fmtTime, pick } from './i18n'
 import { ProposalCard } from './ProposalCard'
+import { TaskCard } from './TaskCard'
 
 export function TodayView({ ui }: { ui: Ui }) {
   const { state, dispatch, lang, t } = ui
-  const b = briefingOf(state)
+  const accepted = briefingOf(state)
+  const preview = state.pending ? briefingOf(state, state.pending.workouts) : null
+  const a = accepted.today?.workout
+  const p = preview?.today?.workout
+  const todayChanged = preview && (a && p ? !sameWorkout(a, p) : a !== p)
+  const b = todayChanged ? preview : accepted
+  const reasons = state.pending?.reasons ?? {}
+  const restReason = Object.values(reasons).find((r) => r.code === 'rest-chosen')
+  const reason = p ? reasons[p.id] : restReason ?? (a && reasons[a.id])
   const zone = b.day?.zone ?? state.scenario.profile.homeZone
   const homeZone = state.scenario.profile.homeZone
   const share = longRunShare(state.plan.workouts)
@@ -26,10 +36,9 @@ export function TodayView({ ui }: { ui: Ui }) {
         <p className="hero-race">{t.raceIn(pick(state.scenario.profile.race.name, lang), b.daysToRace)}</p>
       </section>
 
-      {state.pending && <ProposalCard ui={ui} />}
-
       <section className="card" aria-labelledby="today-title">
-        <h2 id="today-title">{t.today.title}</h2>
+        <h2 id="today-title">{todayChanged ? t.today.recommendation : t.today.title}</h2>
+        {todayChanged && reason && <p>{reasonText(state, lang, reason)}</p>}
 
         {b.today && (
           <>
@@ -68,6 +77,7 @@ export function TodayView({ ui }: { ui: Ui }) {
                 fmtTime(b.today.block.end, zone),
               )}
             </p>
+            {state.pending && <a className="compare-link" href="#proposal">{t.today.compare}</a>}
 
             <dl className="facts">
               <dt>{t.today.purpose}</dt>
@@ -122,48 +132,36 @@ export function TodayView({ ui }: { ui: Ui }) {
             <p>{b.next ? t.today.next(`${t.workout[b.next.type]} · ${workoutWhen(state, lang, b.next)}`) : t.today.noNext}</p>
           </>
         )}
+        {state.pending && !b.today && <a className="compare-link" href="#proposal">{t.today.compare}</a>}
+        {!state.pending && b.status === 'run' && (
+          <button type="button" onClick={() => dispatch({ type: 'rest-today' })}>{t.proposal.rest}</button>
+        )}
+        {!state.pending && !b.today?.conflict && (state.conflicts.length > 0 || state.dismissed) && (
+          <button type="button" onClick={() => dispatch({ type: 'review' })}>{t.today.review}</button>
+        )}
       </section>
 
-      <section className="card" aria-labelledby="tasks-title">
-        <h2 id="tasks-title">{t.tasks.title}</h2>
-        <ul className="tasks">
-          {b.tasks.map(({ task, status, workout }) => (
-            <li key={task.id} className={`task task-${status}`}>
-              <p>
-                <strong>{t.tasks.kind[task.kind]}</strong>
-              </p>
-              <p className="muted small">
-                {t.tasks.detail[task.kind]} {t.tasks.needs(task.minDurationMin)}
-              </p>
-              <p>{t.tasks.status[status](workout && workout.start !== null ? workoutWhen(state, lang, workout) : '')}</p>
-            </li>
-          ))}
-        </ul>
-      </section>
+      {state.pending && <ProposalCard key={state.pending.id} ui={ui} />}
+
+      <TaskCard ui={ui} />
 
       <section className="card" aria-labelledby="rest-title">
         <h2 id="rest-title">{t.week.title}</h2>
-        <p>{t.week.progress(b.week.doneCount, b.week.totalCount, b.week.doneMin, b.week.totalMin)}</p>
+        <p>{t.week.progress(accepted.week.doneCount, accepted.week.totalCount, accepted.week.doneMin, accepted.week.totalMin)}</p>
         {upcoming.length > 0 && (
           <ul className="plain upcoming">
-            {upcoming.map((w) => (
-              <li key={w.id}>
-                <span className={`badge type-${w.type}`}>{t.workout[w.type]}</span> {workoutWhen(state, lang, w)}
-              </li>
-            ))}
+            {upcoming.map((w) => {
+              const conflict = state.conflicts.find((c) => c.workoutId === w.id)
+              return (
+                <li key={w.id}>
+                  <span className={`badge type-${w.type}`}>{t.workout[w.type]}</span> {workoutWhen(state, lang, w)}
+                  {conflict && <p className="small">{t.week.conflict(eventTitle(state, lang, conflict.eventId))}</p>}
+                </li>
+              )
+            })}
           </ul>
         )}
         {share !== null && share > LONG_SHARE_GUIDE && <p className="muted small">{t.week.longShare(Math.round(share * 100))}</p>}
-        {state.conflicts.length > 0 && !state.pending && (
-          <p className="muted small">
-            {state.conflicts
-              .map((c) => {
-                const w = state.plan.workouts.find((x) => x.id === c.workoutId)!
-                return `${t.workout[w.type]} ${when(state, lang, w.dayId!, w.start!)}: ${t.proposal.reason.conflict(eventTitle(state, lang, c.eventId))}`
-              })
-              .join(' ')}
-          </p>
-        )}
       </section>
     </div>
   )

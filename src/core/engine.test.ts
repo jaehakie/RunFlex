@@ -223,10 +223,26 @@ describe('editing a proposal', () => {
     expect(reduce(edited, { type: 'apply' }).plan.version).toBe(1)
   })
 
-  it('drops the question about a slot once the runner picks the time', () => {
+  it('still asks when only cleanup overlaps a tentative event and clears the question when it fits', () => {
     const asked = run(initState(scenario()), play)
-    const edited = reduce(asked, { type: 'edit', workoutId: 'long', startMin: 15 * 60 })
-    expect(edited.pending!.questions).toEqual([])
+    const overlaps = reduce(asked, { type: 'edit', workoutId: 'long', startMin: 7 * 60 + 5, durationMin: 80 })
+    expect(overlaps.pending!.questions).toMatchObject([{ id: 'event:trip', block: { start: at(SUN, '07:00'), end: at(SUN, '08:35') } }])
+    expect(reduce(overlaps, { type: 'apply' })).toBe(overlaps)
+
+    const clear = reduce(overlaps, { type: 'edit', workoutId: 'long', durationMin: 75 })
+    expect(clear.pending!.questions).toEqual([])
+    expect(reduce(clear, { type: 'apply' }).plan.version).toBe(1)
+  })
+
+  it('keeps an edited preview through an unrelated calendar change and suppresses it after dismissal', () => {
+    const asked = run(initState(scenario()), play)
+    const edited = reduce(asked, { type: 'edit', workoutId: 'long', durationMin: 95 })
+    const next = reduce(edited, play)
+    expect(next.notice).toBe('proposal-unchanged')
+    expect(proposed(next, 'long').durationMin).toBe(95)
+    const dismissed = run(edited, { type: 'dismiss' }, play)
+    expect(dismissed.notice).toBe('still-dismissed')
+    expect(dismissed.pending).toBeNull()
   })
 })
 

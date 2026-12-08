@@ -5,7 +5,6 @@ import {
   floorTo,
   isWeekend,
   lengthMin,
-  localDate,
   minutesOfDay,
   overlaps,
   subtract,
@@ -25,10 +24,10 @@ export function dayIndex(ctx: PlanContext, dayId: string): number {
 
 /** Index of the plan day that `now` falls on. Past the end of the week it returns `days.length`. */
 export function todayIndex(ctx: PlanContext): number {
-  const i = ctx.days.findIndex((d) => localDate(ctx.now, d.zone) === d.id)
-  if (i >= 0) return i
-  const first = ctx.days[0]
-  return first && ctx.now < dayRange(first.id, first.zone).start ? 0 : ctx.days.length
+  const last = ctx.days.at(-1)
+  if (!last || ctx.now >= dayRange(last.id, last.zone).end) return ctx.days.length
+  // A travel day's local midnight can arrive while the previous zone is still on yesterday.
+  return Math.max(0, ctx.days.findLastIndex((d) => ctx.now >= zonedToInstant(d.id, 0, d.zone)))
 }
 
 function localInterval(day: PlanDay, startMin: number, endMin: number): Interval {

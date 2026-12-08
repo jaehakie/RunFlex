@@ -13,7 +13,7 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const tab = (name: string) => within(screen.getByRole('navigation', { name: 'Sections' })).getByRole('button', { name })
+const tab = (name: string) => within(screen.getByRole('navigation')).getByRole('button', { name })
 
 describe('App', () => {
   it('opens on the daily briefing for the long run', () => {
@@ -59,15 +59,42 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Dismiss' }))
 
     expect(screen.getByText(/now overlaps “Capstone team meeting”/)).toBeTruthy()
+    await user.click(tab('Week'))
+    expect(screen.getByText('Conflict with Capstone team meeting')).toBeTruthy()
+    expect(screen.getByText('15:30 Long run · 100 min')).toBeTruthy()
+    await user.click(tab('Today'))
     await user.click(screen.getByRole('button', { name: 'Review suggestion' }))
     expect(screen.getByRole('region', { name: 'Suggested update' })).toBeTruthy()
   })
 
-  it('switches the interface to Korean', async () => {
+  it('switches to Korean without losing an edited proposal or its answer', async () => {
     const user = userEvent.setup()
     render(<App />)
+    await user.click(tab('Simulate'))
+    await user.click(screen.getByRole('button', { name: 'Play next change' }))
+    await user.click(tab('Today'))
+    const longRun = screen.getByRole('region', { name: 'Suggested update' }).querySelector('.change-move')!
+    await user.click(within(longRun as HTMLElement).getByRole('button', { name: 'Edit' }))
+    await user.selectOptions(screen.getByLabelText('Minutes'), '95')
+    await user.click(screen.getByRole('button', { name: 'Not happening, I’m free' }))
+
     await user.click(screen.getByRole('button', { name: '한국어' }))
     expect(screen.getByText('대구마라톤까지 71일')).toBeTruthy()
     expect(tab('시뮬레이션')).toBeTruthy()
+    expect((screen.getByLabelText('시간(분)') as HTMLSelectElement).value).toBe('95')
+    expect((screen.getByRole('button', { name: '적용' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByText('답변이 필요합니다')).toBeNull()
+  })
+
+  it('does not announce an unchanged proposal again', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(tab('Simulate'))
+    const play = screen.getByRole('button', { name: 'Play next change' })
+    await user.click(screen.getByRole('radio', { name: /Exam week/ }))
+    await user.click(play)
+    expect(screen.getByRole('status')).toBeTruthy()
+    await user.click(play)
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { initState, reduce, type Action, type AppState } from '../core/engine'
 import type { Lang } from '../core/types'
 import { scenarios } from '../data/scenarios'
@@ -43,6 +43,7 @@ export function App() {
   const [lang, setLang] = useState<Lang>(initialLang)
   const [tab, setTab] = useState<Tab>('today')
   const [noticeOpen, setNoticeOpen] = useState(false)
+  const main = useRef<HTMLElement>(null)
 
   useEffect(() => {
     document.documentElement.lang = lang
@@ -57,10 +58,17 @@ export function App() {
     rawDispatch(action)
     setNoticeOpen(action.type !== 'load' && action.type !== 'reset')
   }
+  const navigate = (destination: Tab) => {
+    if (tab === destination) return
+    setTab(destination)
+    main.current?.focus({ preventScroll: true })
+    document.documentElement.scrollTop = 0
+  }
 
   const t = messages[lang]
   const ui: Ui = { state, dispatch, lang, t }
-  const notice = noticeOpen && state.notice ? t.notice[state.notice] : null
+  const quiet = state.notice === 'proposal-unchanged' || state.notice === 'still-dismissed' || state.notice === 'plan-still-valid'
+  const notice = noticeOpen && state.notice && !quiet ? t.notice[state.notice] : null
 
   return (
     <div className="app">
@@ -82,26 +90,26 @@ export function App() {
         <div className="notice" role="status">
           <span>{notice}</span>
           {state.pending && tab !== 'today' && (
-            <button type="button" className="link" onClick={() => setTab('today')}>
+            <button type="button" className="link" onClick={() => navigate('today')}>
               {t.proposal.title}
             </button>
           )}
-          <button type="button" className="notice-close" aria-label="×" onClick={() => setNoticeOpen(false)}>
+          <button type="button" className="notice-close" aria-label={t.close} onClick={() => setNoticeOpen(false)}>
             ×
           </button>
         </div>
       )}
 
-      <main className="content">
+      <main className="content" ref={main} tabIndex={-1}>
         {tab === 'today' && <TodayView ui={ui} />}
         {tab === 'week' && <WeekView ui={ui} />}
         {tab === 'simulate' && <SimulateView ui={ui} />}
         {tab === 'settings' && <SettingsView ui={ui} lang={lang} setLang={setLang} />}
       </main>
 
-      <nav className="tabbar" aria-label="Sections">
+      <nav className="tabbar" aria-label={t.navigation}>
         {TABS.map((id) => (
-          <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>
+          <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => navigate(id)}>
             {t.tabs[id]}
             {id === 'today' && state.pending && <span className="dot" aria-hidden="true" />}
           </button>

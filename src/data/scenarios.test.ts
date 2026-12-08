@@ -3,7 +3,7 @@ import { briefingOf } from '../core/briefing'
 import { contextOf, initState, reduce, type Action, type AppState } from '../core/engine'
 import { validatePlan } from '../core/rules'
 import { taskStatus } from '../core/tasks'
-import { formatHM, minutesOfDay, overlaps } from '../core/time'
+import { formatHM, lengthMin, minutesOfDay, overlaps, zonedToInstant } from '../core/time'
 import { workoutBlock } from '../core/workouts'
 import { scenarios } from './scenarios'
 
@@ -65,9 +65,39 @@ describe('earlier meeting', () => {
     const s = reduce(start, play)
     expect(s.notice).toBe('new-proposal')
     expect(where(s, 'sun-easy')).toBe('2026-12-12 14:25 easy 25')
+    const easy = s.pending!.workouts.find((w) => w.id === 'sun-easy')!
+    expect(lengthMin(workoutBlock(easy, s.settings)!)).toBe(40)
     expect(where(s, 'sat-long')).toBe('2026-12-13 15:30 long 100')
     expect(s.pending!.questions).toMatchObject([{ kind: 'tentative-event', eventId: 'study-group' }])
     expect(tasksOf(s, 'pending')).toEqual(['scheduled', 'scheduled'])
+  })
+
+  it('keeps the tentative question and blocks apply when the 100-minute long run is shortened to 95', () => {
+    const asked = reduce(start, play)
+    const edited = reduce(asked, { type: 'edit', workoutId: 'sat-long', durationMin: 95 })
+    expect(where(edited, 'sat-long')).toBe('2026-12-13 15:30 long 95')
+    const longRun = edited.pending!.workouts.find((w) => w.id === 'sat-long')!
+    expect(edited.pending!.questions).toMatchObject([
+      { kind: 'tentative-event', eventId: 'study-group', block: workoutBlock(longRun, edited.settings) },
+    ])
+    expect(reduce(edited, { type: 'apply' })).toBe(edited)
+    expect(edited.plan).toBe(start.plan)
+
+    const answered = reduce(edited, { type: 'answer', questionId: 'event:study-group', free: true })
+    expect(where(answered, 'sat-long')).toBe('2026-12-13 15:30 long 95')
+    expect(answered.pending!.questions).toEqual([])
+  })
+
+  it('checks the new buffered time when the edit clears the tentative event', () => {
+    const asked = reduce(start, play)
+    const edited = reduce(asked, { type: 'edit', workoutId: 'sat-long', startMin: 12 * 60 + 5, durationMin: 95 })
+    expect(edited.pending!.questions).toMatchObject([{ kind: 'outside-preferred', workoutId: 'sat-long' }])
+    expect(reduce(edited, { type: 'apply' })).toBe(edited)
+
+    const answered = reduce(edited, { type: 'answer', questionId: edited.pending!.questions[0]!.id, free: true })
+    expect(answered.pending!.questions).toEqual([])
+    expect(where(answered, 'sat-long')).toBe('2026-12-13 12:05 long 95')
+    expect(reduce(answered, { type: 'apply' }).plan.version).toBe(1)
   })
 
   it('carries the long run and its tasks through two more Sunday changes', () => {
@@ -96,6 +126,18 @@ describe('earlier meeting', () => {
     const quiet = reduce(applied, play)
     expect(quiet.notice).toBe('plan-still-valid')
     expect(quiet.plan).toEqual(applied.plan)
+  })
+
+  it('replans the same tasks when a newer change hits an already applied long run', () => {
+    const initial = run(start, play, { type: 'answer', questionId: 'event:study-group', free: true }, { type: 'apply' })
+    const changed = reduce(initial, play)
+    expect(changed.plan).toBe(initial.plan)
+    expect(where(changed, 'sat-long')).toBe('2026-12-13 12:10 long 100')
+    const restoredTime = reduce(changed, play)
+    expect(restoredTime.tasks).toBe(start.tasks)
+    expect(where(restoredTime, 'sat-long')).toBe('2026-12-13 09:10 long 100')
+    expect(tasksOf(restoredTime, 'pending')).toEqual(['scheduled', 'scheduled'])
+    expect(reduce(restoredTime, { type: 'apply', proposalId: changed.pending!.id })).toBe(restoredTime)
   })
 })
 
@@ -137,6 +179,12 @@ describe('travel weekend', () => {
     expect(where(s, 'sat-long')).toBe('dropped')
     expect(where(s, 'sun-easy')).toBe('2026-12-13 17:05 easy 40')
     expect(tasksOf(s, 'pending')).toEqual(['open', 'open'])
+    expect(briefingOf(s).day).toEqual({ id: '2026-12-12', zone: 'Australia/Sydney' })
+  })
+
+  it('uses the local travel date even while it is still Friday in Seoul', () => {
+    const now = zonedToInstant('2026-12-12', 30, 'Australia/Sydney')
+    expect(briefingOf({ ...start, now }).day).toEqual({ id: '2026-12-12', zone: 'Australia/Sydney' })
   })
 
   it('brings the long run back when Sunday frees up after the change was applied', () => {
@@ -147,6 +195,19 @@ describe('travel weekend', () => {
     expect(s.notice).toBe('new-proposal')
     expect(where(s, 'sat-long')).toBe('2026-12-13 15:30 long 100')
     expect(s.pending!.reasons['sat-long']).toEqual({ code: 'opportunity' })
+    expect(tasksOf(s, 'pending')).toEqual(['scheduled', 'scheduled'])
+  })
+
+  it('restores the tasks when the new slot fits 90 minutes but cannot fit the original 100', () => {
+    const scenario = byId('travel-weekend')
+    const end = zonedToInstant('2026-12-13', 16 * 60 + 15, 'Australia/Sydney')
+    const shorterTrip = scenario.steps[1]!
+    const op = shorterTrip.ops[0]!
+    if (op.op !== 'move') throw new Error('Expected the Sunday trip to move')
+    const fixture = { ...scenario, steps: [scenario.steps[0]!, { ...shorterTrip, ops: [{ ...op, end }] }] }
+
+    const s = run(initState(fixture), play, { type: 'apply' }, play)
+    expect(where(s, 'sat-long')).toBe('2026-12-13 16:20 long 90')
     expect(tasksOf(s, 'pending')).toEqual(['scheduled', 'scheduled'])
   })
 })

@@ -19,6 +19,7 @@ export type ViolationCode =
   | 'in-past'
   | 'outside-day-window'
   | 'overlap-event'
+  | 'unavailable-range'
   | 'too-short'
   | 'spike'
   | 'overlap-workout'
@@ -79,10 +80,10 @@ export function validatePlan(ctx: PlanContext, workouts: Workout[], base: Workou
     const before = baseById.get(w.id)
     const changed = !before || !sameSchedule(before, w)
 
-    if (!upcoming(ctx, w) || block.start < ctx.now) {
+    if (block.start < ctx.now) {
       // A run already under way or past is left alone unless this plan is what put it there.
-      if (changed && block.start < ctx.now) violations.push({ code: 'in-past', workoutId: w.id, severity: 'block' })
-      continue
+      if (changed) violations.push({ code: 'in-past', workoutId: w.id, severity: 'block' })
+      if (!upcoming(ctx, w)) continue
     }
 
     const day = ctx.days.find((d) => d.id === w.dayId)!
@@ -94,6 +95,9 @@ export function validatePlan(ctx: PlanContext, workouts: Workout[], base: Workou
 
     const clash = ctx.events.filter((e) => isBlocking(ctx, e) && overlaps(e, block)).sort((a, b) => a.start - b.start)[0]
     if (clash) violations.push({ code: 'overlap-event', workoutId: w.id, eventId: clash.id, severity: 'block' })
+    if (ctx.answers.ranges.some((r) => !r.free && overlaps(r.interval, block))) {
+      violations.push({ code: 'unavailable-range', workoutId: w.id, severity: 'block' })
+    }
 
     if (w.durationMin < MIN_RUN_MIN) violations.push({ code: 'too-short', workoutId: w.id, severity: 'block' })
     if (w.durationMin > spikeLimit) {

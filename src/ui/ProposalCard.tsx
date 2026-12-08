@@ -6,7 +6,7 @@ import { taskStatus } from '../core/tasks'
 import { formatHM, minutesOfDay, parseHM } from '../core/time'
 import { contextOf } from '../core/engine'
 import type { Ui } from './App'
-import { changeLabel, eventTitle, range, reasonText, violationText, workoutWhen, zoneOfDay } from './describe'
+import { changeLabel, eventTitle, range, reasonText, violationText, when, workoutWhen, zoneOfDay } from './describe'
 
 export function ProposalCard({ ui }: { ui: Ui }) {
   const { state, dispatch, lang, t } = ui
@@ -21,18 +21,20 @@ export function ProposalCard({ ui }: { ui: Ui }) {
   const applyHint = p.questions.length > 0 ? t.proposal.answerFirst : blocking.length > 0 ? t.proposal.fixFirst : null
 
   return (
-    <section className="card proposal" aria-labelledby="proposal-title">
+    <section id="proposal" className="card proposal" aria-labelledby="proposal-title" tabIndex={-1}>
       <div className="card-head">
         <h2 id="proposal-title">{t.proposal.title}</h2>
         {p.edited && <span className="pill">{t.proposal.edited}</span>}
       </div>
       <p className="muted">{t.proposal.intro}</p>
 
-      <ul className="changes">
-        {p.changes.map((c) => (
-          <ChangeRow key={c.workoutId} ui={ui} change={c} editing={editing === c.workoutId} onEdit={setEditing} />
-        ))}
-      </ul>
+      {p.changes.length > 0 && (
+        <ul className="changes">
+          {p.changes.map((c) => (
+            <ChangeRow key={c.workoutId} ui={ui} change={c} editing={editing === c.workoutId} onEdit={setEditing} />
+          ))}
+        </ul>
+      )}
 
       {p.violations.length > 0 && (
         <ul className="violations">
@@ -45,7 +47,7 @@ export function ProposalCard({ ui }: { ui: Ui }) {
       )}
 
       {p.questions.map((q) => {
-        const r = range(state, q.dayId, q.block)
+        const r = when(state, lang, q.dayId, q.block.start, range(state, q.dayId, q.block))
         const tentative = q.kind === 'tentative-event'
         return (
           <div key={q.id} className="question">
@@ -82,7 +84,7 @@ export function ProposalCard({ ui }: { ui: Ui }) {
       )}
 
       <div className="actions">
-        <button type="button" className="primary" disabled={applyHint !== null} onClick={() => dispatch({ type: 'apply' })}>
+        <button type="button" className="primary" disabled={applyHint !== null} onClick={() => dispatch({ type: 'apply', proposalId: p.id })}>
           {t.proposal.apply}
         </button>
         {canRest && (
@@ -114,9 +116,9 @@ function ChangeRow({ ui, change: c, editing, onEdit }: { ui: Ui; change: Change;
         <span className="change-kind">{changeLabel(lang, c)}</span>
       </div>
       <div className="change-times">
-        {c.before && <span className="before">{workoutWhen(state, lang, c.before)}</span>}
+        {c.before && <span className="before">{t.week.accepted} · {workoutWhen(state, lang, c.before)}</span>}
         {c.before && <span aria-hidden="true"> → </span>}
-        <span className="after">{c.after.status === 'dropped' ? t.week.dropped : workoutWhen(state, lang, c.after)}</span>
+        <span className="after">{t.week.proposed} · {workoutWhen(state, lang, c.after)}</span>
       </div>
       <p className="reason">{reasonText(state, lang, c.reason)}</p>
 

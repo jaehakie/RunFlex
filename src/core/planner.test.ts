@@ -85,7 +85,7 @@ describe('planChanges', () => {
       expect(moved).toMatchObject({ dayId: WED, start: at(WED, '17:10'), durationMin: 40 })
       expect(draft.questions).toEqual([
         {
-          id: `range:easy-wed:${at(WED, '17:05')}`,
+          id: `range:easy-wed:${at(WED, '17:05')}:${at(WED, '18:00')}`,
           kind: 'outside-preferred',
           workoutId: 'easy-wed',
           dayId: WED,

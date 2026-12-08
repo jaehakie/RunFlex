@@ -4,11 +4,12 @@ import { todayIndex } from '../core/slots'
 import { dayRange, overlaps } from '../core/time'
 import type { Workout } from '../core/types'
 import type { Ui } from './App'
-import { range, zoneOfDay } from './describe'
+import { eventTitle, range, zoneOfDay } from './describe'
 import { cityOf, fmtDay, fmtTime, pick } from './i18n'
+import { TaskCard } from './TaskCard'
 
 export function WeekView({ ui }: { ui: Ui }) {
-  const { state, lang, t } = ui
+  const { state, dispatch, lang, t } = ui
   const today = todayIndex(contextOf(state))
   const proposed = state.pending?.workouts
   const homeZone = state.scenario.profile.homeZone
@@ -29,14 +30,17 @@ export function WeekView({ ui }: { ui: Ui }) {
             for (const w of accepted) {
               const next = proposed?.find((x) => x.id === w.id)
               const leaving = next && !sameSlot(w, next)
+              const conflict = state.conflicts.find((c) => c.workoutId === w.id)
               items.push({
                 at: w.start!,
                 key: w.id,
                 node: (
                   <li key={w.id} className={`run type-${w.type}${leaving ? ' leaving' : ''}`}>
                     <span>{label(w)}</span>
+                    <span className="pill">{t.week.accepted}</span>
                     {w.status === 'completed' && <span className="pill">{t.week.completed}</span>}
-                    {leaving && <span className="pill warn">{next!.status === 'dropped' ? t.week.dropped : t.week.leaves}</span>}
+                    {leaving && <span className="pill warn">{next.status === 'dropped' ? t.week.dropped : next.dayId === day.id ? t.week.changed : t.week.leaves}</span>}
+                    {conflict && <span className="pill warn">{t.week.conflict(eventTitle(state, lang, conflict.eventId))}</span>}
                   </li>
                 ),
               })
@@ -90,7 +94,11 @@ export function WeekView({ ui }: { ui: Ui }) {
             )
           })}
         </ol>
+        {!state.pending && (state.conflicts.length > 0 || state.dismissed) && (
+          <button type="button" onClick={() => dispatch({ type: 'review' })}>{t.today.review}</button>
+        )}
       </section>
+      <TaskCard ui={ui} />
     </div>
   )
 }
