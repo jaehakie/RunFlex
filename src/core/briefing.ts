@@ -2,7 +2,7 @@ import { contextOf, type AppState } from './engine'
 import { findConflicts, type Conflict } from './planner'
 import { classifyBlock, freeIntervals, todayIndex, type Certainty } from './slots'
 import { taskStatus } from './tasks'
-import { contains, type Interval } from './time'
+import { contains, localDate, type Interval } from './time'
 import type { PlanDay, PrepTask, TaskStatus, Workout } from './types'
 import { blockOf, structureOf, type Step } from './workouts'
 
@@ -35,36 +35,26 @@ function daysBetween(from: string, to: string): number {
 }
 
 /** Brief the accepted plan by default, or an explicitly selected preview. */
-export function briefingOf(s: AppState, workouts = s.plan.workouts): Briefing {
+export function briefingOf(s: AppState, workouts = s.plan.workouts, displayZone?: string): Briefing {
   const ctx = contextOf(s)
   const idx = todayIndex(ctx)
-  const day = ctx.days[idx] ?? null
+  const day = displayZone ? { id: localDate(s.now, displayZone), zone: displayZone } : ctx.days[idx] ?? null
   const conflicts = workouts === s.plan.workouts ? s.conflicts : findConflicts(ctx, workouts)
   const active = workouts.filter((w) => w.status !== 'dropped')
   const done = active.filter((w) => w.status === 'completed')
 
-  const todays = day ? active.filter((w) => w.dayId === day.id) : []
-  const upcomingToday = todays.find((w) => w.status === 'planned' && w.start !== null && w.start >= s.now)
+  const displayDay = (w: Workout) => displayZone && w.start !== null ? localDate(w.start, displayZone) : w.dayId
+  const todays = day ? active.filter((w) => displayDay(w) === day.id) : []
+  const upcomingToday = todays.filter((w) => w.status === 'planned' && w.start !== null && w.start >= s.now)
+    .sort((a, b) => a.start! - b.start!)[0]
   const laterDays = ctx.days.slice(idx + 1).map((d) => d.id)
   const next =
     active
-      .filter((w) => w.status === 'planned' && w.dayId !== null && laterDays.includes(w.dayId))
+      .filter((w) => w.status === 'planned' && (displayZone && day ? (displayDay(w) ?? '') > day.id : w.dayId !== null && laterDays.includes(w.dayId)))
       .sort((a, b) => a.start! - b.start!)[0] ?? null
 
   let today: TodayRun | null = null
-  if (day && upcomingToday) {
-    const block = blockOf(upcomingToday.start!, upcomingToday.durationMin, s.settings)
-    const window = freeIntervals(ctx, day, workouts, [upcomingToday.id]).find((f) => contains(f, block)) ?? null
-    today = {
-      workout: upcomingToday,
-      steps: structureOf(upcomingToday.type, upcomingToday.durationMin),
-      block,
-      window,
-      certainty: classifyBlock(ctx, day, block),
-      conflict: conflicts.find((c) => c.workoutId === upcomingToday.id),
-      tasks: s.tasks.filter((t) => t.workoutId === upcomingToday.id && taskStatus(t, workouts) === 'scheduled'),
-    }
-  }
+  if (upcomingToday) today = runBriefing(s, upcomingToday, workouts, conflicts)
 
   const status: Briefing['status'] = today
     ? today.conflict
@@ -93,5 +83,22 @@ export function briefingOf(s: AppState, workouts = s.plan.workouts): Briefing {
       status: taskStatus(task, workouts),
       workout: workouts.find((w) => w.id === task.workoutId),
     })),
+  }
+}
+
+/** Validate the reserved buffer using the plan's own day and answers even in another display zone. */
+export function runBriefing(s: AppState, workout: Workout, workouts = s.plan.workouts, conflicts = s.conflicts): TodayRun | null {
+  const ctx = contextOf(s)
+  const day = ctx.days.find((d) => d.id === workout.dayId)
+  if (!day || workout.status !== 'planned' || workout.start === null || workout.start < s.now) return null
+  const block = blockOf(workout.start, workout.durationMin, s.settings)
+  return {
+    workout,
+    steps: structureOf(workout.type, workout.durationMin),
+    block,
+    window: freeIntervals(ctx, day, workouts, [workout.id]).find((f) => contains(f, block)) ?? null,
+    certainty: classifyBlock(ctx, day, block),
+    conflict: conflicts.find((c) => c.workoutId === workout.id),
+    tasks: s.tasks.filter((t) => t.workoutId === workout.id && taskStatus(t, workouts) === 'scheduled'),
   }
 }

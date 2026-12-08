@@ -237,6 +237,19 @@ button.link:hover:not(:disabled) { text-decoration: underline; background: trans
 .peach-heading { background: var(--peach); }
 
 .card { min-width: 0; padding: 17px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.travel-card summary > span { display: inline-flex; align-items: center; gap: 8px; }
+.travel-content, .travel-course { display: grid; gap: 10px; min-width: 0; }
+.travel-content { padding-top: 13px; }
+.travel-content label { display: grid; gap: 5px; min-width: 0; }
+.travel-content :is(input, select) { width: 100%; min-width: 0; }
+.travel-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.travel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.travel-results { display: grid; gap: 6px; }
+.travel-results button { width: 100%; text-align: start; }
+.travel-map { width: 100%; height: clamp(210px, 52vw, 350px); border-radius: 12px; isolation: isolate; }
+.travel-map .leaflet-control-zoom a { min-height: 30px; color: #222; }
+.travel-map .leaflet-control-attribution { color: #222; }
+.travel-course ol { padding-inline-start: 1.5rem; }
 .card-head { justify-content: space-between; }
 .section-heading > h2 { margin: 0; }
 

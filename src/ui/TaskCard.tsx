@@ -13,7 +13,7 @@ export function TaskCard({ ui }: { ui: Ui }) {
     const carrier = workouts.find((w) => w.id === task.workoutId)
     const text = status === 'open' && task.result === 'not-done'
       ? t.tasks.notDone
-      : t.tasks.status[status](carrier ? workoutWhen(state, lang, carrier) : '')
+      : t.tasks.status[status](carrier ? workoutWhen(state, lang, carrier, ui.destination?.zone) : '')
     return { status, text }
   }
 

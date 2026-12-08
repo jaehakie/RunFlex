@@ -10,12 +10,15 @@ import { eventTitle, reasonText, workoutWhen } from './describe'
 import { cityOf, fmtDay, fmtTime, pick } from './i18n'
 import { ProposalCard } from './ProposalCard'
 import { TaskCard } from './TaskCard'
+import { TravelCard } from './TravelCard'
+import { destinationName } from './travel'
 
 export function TodayView({ ui }: { ui: Ui }) {
   const { state, dispatch, lang, t } = ui
   const details = useRef<HTMLDetailsElement>(null)
-  const accepted = briefingOf(state)
-  const preview = state.pending ? briefingOf(state, state.pending.workouts) : null
+  const displayZone = ui.destination?.zone
+  const accepted = briefingOf(state, undefined, displayZone)
+  const preview = state.pending ? briefingOf(state, state.pending.workouts, displayZone) : null
   const acceptedRun = accepted.today?.workout
   const proposedRun = preview?.today?.workout
   const todayChanged = preview && (acceptedRun && proposedRun ? !sameWorkout(acceptedRun, proposedRun) : acceptedRun !== proposedRun)
@@ -28,7 +31,8 @@ export function TodayView({ ui }: { ui: Ui }) {
   const homeZone = state.scenario.profile.homeZone
   const share = longRunShare(state.plan.workouts)
   const upcoming = state.plan.workouts
-    .filter((w) => w.status === 'planned' && w.start !== null && w.start >= state.now && w.dayId !== b.day?.id)
+    .filter((w) => w.status === 'planned' && w.start !== null && w.start >= state.now &&
+      (displayZone ? localDate(w.start, displayZone) : w.dayId) !== b.day?.id)
     .sort((a, c) => a.start! - c.start!)
   const { doneCount, totalCount, doneMin, totalMin } = accepted.week
 
@@ -38,7 +42,7 @@ export function TodayView({ ui }: { ui: Ui }) {
         <p className="hero-date">
           <CalendarDays size={16} aria-hidden="true" />
           {fmtDay(localDate(state.now, zone), lang)} · {t.now} {fmtTime(state.now, zone)}
-          {zone !== homeZone && ` (${t.localTime(cityOf(zone, lang))})`}
+          {(ui.destination || zone !== homeZone) && ` (${t.localTime(ui.destination ? destinationName(ui.destination, lang) : cityOf(zone, lang))})`}
         </p>
         <h1>{t.today.page}</h1>
         {state.scenario.source === 'google' && <p className="muted small">{t.calendar.live}</p>}
@@ -94,7 +98,7 @@ export function TodayView({ ui }: { ui: Ui }) {
                   )}
                 </div>
               ) : (
-                <p>{b.next ? t.today.next(`${t.workout[b.next.type]} · ${workoutWhen(state, lang, b.next)}`) : t.today.noNext}</p>
+                <p>{b.next ? t.today.next(`${t.workout[b.next.type]} · ${workoutWhen(state, lang, b.next, displayZone)}`) : t.today.noNext}</p>
               )}
             </>
           )}
@@ -109,7 +113,7 @@ export function TodayView({ ui }: { ui: Ui }) {
                   <a className="primary" href="#workout-details" onClick={() => { if (details.current) details.current.open = true }}>
                     {t.today.openWorkout}<ArrowRight size={16} aria-hidden="true" />
                   </a>
-                  <button type="button" onClick={() => dispatch({ type: 'rest-today' })}>{t.proposal.rest}</button>
+                  <button type="button" onClick={() => dispatch({ type: 'rest-today', workoutId: displayZone ? run?.workout.id : undefined })}>{t.proposal.rest}</button>
                 </>
               )}
               {!!(state.conflicts.length || state.dismissed) && (
@@ -172,6 +176,8 @@ export function TodayView({ ui }: { ui: Ui }) {
 
       <TaskCard ui={ui} />
 
+      <TravelCard ui={ui} />
+
       {(upcoming.length > 0 || (share !== null && share > LONG_SHARE_GUIDE)) && (
         <section className="card" aria-labelledby="rest-title">
           <h2 id="rest-title">{t.today.upcoming}</h2>
@@ -181,7 +187,7 @@ export function TodayView({ ui }: { ui: Ui }) {
               return (
                 <li key={w.id}>
                   <span className={`badge type-${w.type}`}>{t.workout[w.type]}</span>
-                  <span>{workoutWhen(state, lang, w)}</span>
+                  <span>{workoutWhen(state, lang, w, displayZone)}</span>
                   {conflict && <span className="pill warn">{t.week.conflict(eventTitle(state, lang, conflict.eventId))}</span>}
                 </li>
               )

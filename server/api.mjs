@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { explainPlan, verifiedFacts } from './explain.mjs'
 import { googleClient, ProviderError } from './google.mjs'
+import { createTravel, TravelError } from './travel.mjs'
 
 const DAY = 86_400_000
 const SESSION_TTL = 7 * DAY
@@ -56,6 +57,7 @@ export function createApi(env, { fetcher = fetch, now = Date.now } = {}) {
     clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET, redirectUri: origin + '/api/calendar/callback',
   }, fetcher, now)
   const ai = { apiKey: env.OPENAI_API_KEY, model: env.OPENAI_MODEL || 'gpt-5.4-mini' }
+  const travel = createTravel({ fetcher, now, overpassUrl: env.RUNFLEX_OVERPASS_URL || undefined })
   const sessions = new Map()
 
   function writeCookie(res, id, maxAge) {
@@ -115,6 +117,8 @@ export function createApi(env, { fetcher = fetch, now = Date.now } = {}) {
     const route = `${method} ${pathname}`
     try {
       if (method === 'POST' && (!origin || req.headers.origin !== origin)) throw new ApiError(403, 'origin')
+      if (route === 'GET /api/travel/places') return json(res, 200, { places: await travel.places(url.searchParams) })
+      if (route === 'GET /api/travel/course') return json(res, 200, await travel.course(url.searchParams))
       if (route === 'GET /api/integrations') {
         return json(res, 200, { calendarConfigured: Boolean(google), calendarConnected: Boolean(session?.token), aiConfigured: Boolean(ai.apiKey) })
       }
@@ -196,6 +200,7 @@ export function createApi(env, { fetcher = fetch, now = Date.now } = {}) {
       }
       return json(res, 404, { error: 'not-found' })
     } catch (error) {
+      if (error instanceof TravelError) return json(res, error.status, { error: error.code })
       if (error instanceof ApiError) {
         if (error.code === 'reconnect' && session) {
           sessions.delete(session.id)

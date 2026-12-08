@@ -3,6 +3,7 @@ import { findConflicts, planChanges, questionsForPlan, sameWorkout, type Conflic
 import { validatePlan, type Violation } from './rules'
 import { todayIndex } from './slots'
 import { MIN, zonedToInstant, type Instant } from './time'
+import { travelPlacement } from './travel'
 import type {
   Answers,
   CalendarEvent,
@@ -123,7 +124,8 @@ export type Action =
   | { type: 'review' }
   | { type: 'answer'; questionId: string; free: boolean }
   | { type: 'edit'; workoutId: string; startMin?: number; durationMin?: number }
-  | { type: 'rest-today' }
+  | { type: 'rest-today'; workoutId?: string }
+  | { type: 'travel-reschedule'; workoutId: string; zone: string }
   | { type: 'set-buffer'; bufferMin: number }
   | { type: 'check-in'; workoutId: string; input: CheckInInput }
   | { type: 'set-task-result'; taskId: string; result: TaskResult }
@@ -425,12 +427,23 @@ export function reduce(s: AppState, action: Action): AppState {
       )
     }
 
+    case 'travel-reschedule': {
+      if (s.pending) return s
+      const slot = travelPlacement(contextOf(s), s.plan.workouts, action.workoutId, action.zone)
+      if (!slot) return s
+      const draft = draftFor(s)
+      const sourceSignature = draft ? signatureOf(draft.workouts, draft.questions) : null
+      const p = buildProposal(s, s.plan.workouts, {}, [], true, sourceSignature)
+      const next = editProposal(s, p, (w) => ({ ...w, start: slot.start }), { code: 'user-edit' }, [action.workoutId])
+      return { ...next, seq: s.seq + 1, notice: 'new-proposal' }
+    }
+
     case 'rest-today': {
       const day = s.scenario.days[todayIndex(contextOf(s))]
-      if (!day) return s
       const source = s.pending?.workouts ?? s.plan.workouts
       const ids = source
-        .filter((w) => w.dayId === day.id && w.status === 'planned' && w.start !== null && w.start >= s.now)
+        .filter((w) => (action.workoutId ? w.id === action.workoutId : w.dayId === day?.id) &&
+          w.status === 'planned' && w.start !== null && w.start >= s.now)
         .map((w) => w.id)
       if (ids.length === 0) return s
       const p = s.pending ?? buildProposal(s, s.plan.workouts, {}, [], true, s.dismissed)

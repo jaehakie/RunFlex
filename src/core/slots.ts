@@ -107,6 +107,8 @@ export interface PlacementOptions {
   ignoreIds?: string[]
   /** Preferred run start in minutes after local midnight. Placements closer to it rank higher. */
   targetMin?: number
+  /** Optional additional window, such as training hours at the destination. */
+  within?: Interval
 }
 
 /**
@@ -134,7 +136,8 @@ export function findPlacements(
   ]
 
   const placements: Placement[] = []
-  for (const window of freeIntervals(ctx, day, workouts, options.ignoreIds)) {
+  for (const free of freeIntervals(ctx, day, workouts, options.ignoreIds)) {
+    const window = options.within ? { start: Math.max(free.start, options.within.start), end: Math.min(free.end, options.within.end) } : free
     const earliest = ceilTo(window.start, GRID_MIN)
     const latest = floorTo(window.end - blockMs, GRID_MIN)
     if (earliest > latest) continue

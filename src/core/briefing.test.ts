@@ -75,4 +75,27 @@ describe('briefingOf', () => {
     const b = briefingOf(initState(scenario(at(SAT, '14:20'))))
     expect(b.tasks).toMatchObject([{ task: { id: 'fueling' }, status: 'scheduled', workout: { id: 'long' } }])
   })
+
+  it('chooses workouts by the destination date across midnight without altering the buffered slot', () => {
+    const s = initState(scenario(at(SAT, '09:00')))
+    const local = briefingOf(s, undefined, 'America/Los_Angeles')
+    expect(local.day).toEqual({ id: '2026-12-11', zone: 'America/Los_Angeles' })
+    expect(local.today?.workout.id).toBe('long')
+    expect(local.next?.id).toBe('easy-sun')
+    expect(local.today?.block).toEqual(briefingOf(s).today?.block)
+  })
+
+  it('previews a local time adjustment without changing the current workout, history or tasks', () => {
+    const s = initState(scenario(at(WED, '13:00')))
+    const after = reduce(s, { type: 'travel-reschedule', workoutId: 'easy-wed', zone: 'America/New_York' })
+    expect(after.plan).toBe(s.plan)
+    expect(after.tasks).toBe(s.tasks)
+    expect(after.history).toBe(s.history)
+    expect(after.pending?.changes).toMatchObject([{ workoutId: 'easy-wed', kind: 'move', after: { dayId: WED, durationMin: 40 } }])
+    expect(after.pending?.violations).toEqual([])
+    const refreshed = reduce(after, { type: 'sync-calendar', now: s.now + 30_000 })
+    expect(refreshed.pending?.id).toBe(after.pending?.id)
+    const answered = refreshed.pending!.questions.reduce((state, q) => reduce(state, { type: 'answer', questionId: q.id, free: true }), refreshed)
+    expect(reduce(answered, { type: 'apply' }).plan.version).toBe(s.plan.version + 1)
+  })
 })

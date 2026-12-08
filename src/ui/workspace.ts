@@ -65,8 +65,11 @@ function isSessionAction(value: unknown): value is SessionAction {
     case 'advance-day':
     case 'dismiss':
     case 'review':
-    case 'rest-today':
       return true
+    case 'rest-today':
+      return value.workoutId === undefined || typeof value.workoutId === 'string'
+    case 'travel-reschedule':
+      return typeof value.workoutId === 'string' && typeof value.zone === 'string'
     case 'apply':
       return [value.proposalId, value.scenarioId, value.signature].every((part) => part === undefined || typeof part === 'string')
     case 'sync-calendar':

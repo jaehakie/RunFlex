@@ -3,7 +3,7 @@ import type { Change, AppState } from '../core/engine'
 import { contextOf } from '../core/engine'
 import type { Reason } from '../core/planner'
 import { spikeLimitMin, type Violation } from '../core/rules'
-import type { Interval } from '../core/time'
+import { localDate, type Interval } from '../core/time'
 import type { Lang, Workout } from '../core/types'
 import { isHard } from '../core/workouts'
 import { cityOf, fmtDay, fmtTime, messages, pick } from './i18n'
@@ -24,10 +24,11 @@ export function range(s: AppState, dayId: string, i: Interval): string {
   return `${fmtTime(i.start, zone)}–${fmtTime(i.end, zone)}`
 }
 
-export function workoutWhen(s: AppState, lang: Lang, w: Workout): string {
+export function workoutWhen(s: AppState, lang: Lang, w: Workout, zone?: string): string {
   const t = messages[lang]
   if (w.start === null || w.dayId === null) return t.week.dropped
-  return `${when(s, lang, w.dayId, w.start)} · ${t.min(w.durationMin)}`
+  const time = zone ? `${fmtDay(localDate(w.start, zone), lang)} ${fmtTime(w.start, zone)}` : when(s, lang, w.dayId, w.start)
+  return `${time} · ${t.min(w.durationMin)}`
 }
 
 export function eventTitle(s: AppState, lang: Lang, id: string | undefined): string {

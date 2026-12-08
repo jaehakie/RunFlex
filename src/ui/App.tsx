@@ -7,8 +7,10 @@ import { messages, type Messages } from './i18n'
 import { SettingsView } from './SettingsView'
 import { SimulateView } from './SimulateView'
 import { TodayView } from './TodayView'
+import { sydney, type Destination } from './travel'
 import { WeekView } from './WeekView'
 import { loadWorkspace, saveWorkspace, updateWorkspace, type WorkspaceAction } from './workspace'
+import { briefingOf } from '../core/briefing'
 
 export interface Ui {
   state: AppState
@@ -16,6 +18,8 @@ export interface Ui {
   lang: Lang
   t: Messages
   calendar: ReturnType<typeof useCalendar>
+  destination: Destination | null
+  setDestination: (destination: Destination | null) => void
 }
 
 const LANG_KEY = 'runflex.lang'
@@ -39,6 +43,7 @@ export function App() {
   const state = workspace.current
   const [storageError, setStorageError] = useState(false)
   const [lang, setLang] = useState<Lang>(initialLang)
+  const [travelChoice, setDestination] = useState<Destination | null>()
   const [tab, setTab] = useState<Tab>(() => new URLSearchParams(window.location.search).has('calendar') ? 'settings' : 'today')
   const [noticeOpen, setNoticeOpen] = useState(false)
   const main = useRef<HTMLElement>(null)
@@ -81,7 +86,9 @@ export function App() {
   }
 
   const t = messages[lang]
-  const ui: Ui = { state, dispatch, lang, t, calendar }
+  const sampleTravel = state.scenario.id === 'travel-weekend' && briefingOf(state).day?.zone === 'Australia/Sydney'
+  const destination = travelChoice === undefined ? (sampleTravel ? sydney(lang) : null) : travelChoice
+  const ui: Ui = { state, dispatch, lang, t, calendar, destination, setDestination }
   const quiet = state.notice === 'proposal-unchanged' || state.notice === 'still-dismissed' || state.notice === 'plan-still-valid'
   const notice = noticeOpen && state.notice && !quiet ? t.notice[state.notice] : null
 
