@@ -1,0 +1,13 @@
+.git
+.github
+.env
+.env.*
+.runflex
+node_modules
+dist
+dev-dist
+android
+docs
+presentation
+*.local
+*.md
