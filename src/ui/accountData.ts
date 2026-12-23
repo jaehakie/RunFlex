@@ -7,7 +7,6 @@ export interface AccountHead { revision: number; updated: number | null; data: A
 export interface AccountCache { saved: AccountData; base: AccountHead; importDecided: boolean }
 export type PlanStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-export const blankHead: AccountHead = { revision: 0, updated: null, data: null }
 export const accountMarker = 'runflex.account.active'
 const cacheKey = (id: string) => `runflex.account.cache.${id}`
 const backupKey = (id: string) => `runflex.account.backup.${id}`

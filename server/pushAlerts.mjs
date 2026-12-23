@@ -26,7 +26,7 @@ export function quietAt(preferences, instant) {
   return preferences.start < preferences.end ? minute >= preferences.start && minute < preferences.end : minute >= preferences.start || minute < preferences.end
 }
 
-export function validatedAlerts(input, now) {
+function validatedAlerts(input, now) {
   const { device, subscription, preferences, schedule } = input ?? {}
   if (typeof device !== 'string' || !deviceId.test(device) || !pushEndpoint(subscription?.endpoint) ||
       !validKey(subscription.keys?.p256dh, 65) || !validKey(subscription.keys?.auth, 16) ||

@@ -55,7 +55,7 @@ function intervalPoint(value, calendarZone) {
   throw new ProviderError(502)
 }
 
-export function toCalendarBlock(event, calendarZone) {
+function toCalendarBlock(event, calendarZone) {
   const answer = event.attendees?.find((a) => a.self)?.responseStatus
   if (event.status === 'cancelled' || event.transparency === 'transparent' || answer === 'declined') return null
   if (typeof event.id !== 'string') throw new ProviderError(502)

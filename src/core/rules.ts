@@ -60,7 +60,7 @@ function sameSchedule(a: Workout, b: Workout): boolean {
 }
 
 /** The longest run the runner has recently finished, counting runs completed this week. */
-export function longestRecentRunMin(ctx: PlanContext, workouts: Workout[]): number {
+function longestRecentRunMin(ctx: PlanContext, workouts: Workout[]): number {
   const completed = workouts.filter((w) => w.status === 'completed').map((w) => w.durationMin)
   return Math.max(ctx.profile.longestRunLast30dMin, ...completed)
 }

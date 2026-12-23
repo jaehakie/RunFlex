@@ -6,7 +6,7 @@ export type Point = [number, number]
 export interface Destination { id: string; name: string; region: string; point: Point; zone: string }
 export interface Trip { destination: Destination; from: string; to: string; fromMin?: number; toMin?: number }
 const TRIP_KEY = 'runflex.trip'
-export const TRIPS_KEY = 'runflex.trips'
+const TRIPS_KEY = 'runflex.trips'
 
 export function tripRange(trip: Trip) {
   const zone = trip.destination.zone

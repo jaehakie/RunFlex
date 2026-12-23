@@ -6,7 +6,6 @@ import type { CheckInInput, Lang, LocalizedText, PrepTaskKind, SkipReason, TaskR
 import type { Effort, Step } from '../core/workouts'
 
 const en = {
-  appName: 'RunFlex',
   tabs: { today: 'Today', week: 'Week', simulate: 'Simulate', settings: 'Settings' },
   navigation: 'Sections',
   close: 'Close notification',
@@ -85,8 +84,6 @@ const en = {
     next: (what: string) => `Next: ${what}`,
     noNext: 'No more runs planned this week.',
     prepWindow: (prep: string, end: string) => `Get ready at ${prep} · Finish by ${end}`,
-    fits: (from: string, to: string, buffer: number) =>
-      `You are free ${from}–${to}. The run and a ${buffer}-minute buffer fit inside.`,
     tentative: (event: string) => `This overlaps “${event}”, which is not confirmed yet.`,
     outside: 'This is outside your usual training times.',
     conflict: (workout: string, time: string, event: string) => `Your ${workout} at ${time} now overlaps “${event}”.`,
@@ -94,7 +91,6 @@ const en = {
     review: 'Review suggestion',
     purpose: 'Purpose',
     contribution: 'Race goal',
-    structure: 'Structure',
     carries: 'Race prep on this run',
   },
 
@@ -284,7 +280,6 @@ export type Messages = typeof en
 const koEvent = (event: string, quoted = true) => `${quoted ? `“${event}”` : event}${event.endsWith('일정') ? '' : ' 일정'}`
 
 const ko: Messages = {
-  appName: 'RunFlex',
   tabs: { today: '오늘', week: '이번 주', simulate: '시뮬레이션', settings: '설정' },
   navigation: '주 메뉴',
   close: '알림 닫기',
@@ -357,7 +352,6 @@ const ko: Messages = {
     next: (what) => `다음 운동 · ${what}`,
     noNext: '이번 주 운동은 여기까지예요.',
     prepWindow: (prep, end) => `${prep}부터 준비 · ${end}까지 정리`,
-    fits: (from, to, buffer) => `${from}–${to} 사이에 운동과 준비·정리 ${buffer}분을 모두 할 수 있어요.`,
     tentative: (event) => `아직 확정하지 않은 ${koEvent(event)}과 겹쳐요.`,
     outside: '평소와 다른 시간에 달려요.',
     conflict: (workout, time, event) => `${time} ${workout}이 ${koEvent(event)}과 겹쳐요.`,
@@ -365,7 +359,6 @@ const ko: Messages = {
     review: '제안 다시 보기',
     purpose: '목적',
     contribution: '대회 목표',
-    structure: '구성',
     carries: '이 운동에서 할 대회 준비',
   },
 

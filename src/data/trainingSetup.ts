@@ -90,7 +90,7 @@ export function trainingPreferences(setup: TrainingSetup) {
 }
 
 /** Easy runs follow the longest run up to this share of it, one step at a time. A RunFlex starting assumption. */
-export const EASY_SHARE = 0.5
+const EASY_SHARE = 0.5
 const EASY_STEP_MIN = 5
 /** Share of the usual easy run kept in the last six days before a race. https://doi.org/10.1371/journal.pone.0282838 */
 export const RACE_WEEK_EASY_SHARE = 0.6

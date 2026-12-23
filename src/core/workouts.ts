@@ -22,10 +22,6 @@ export function workoutBlock(w: Workout, settings: Settings): Interval | null {
   return w.start === null ? null : blockOf(w.start, w.durationMin, settings)
 }
 
-export function runInterval(w: Workout): Interval | null {
-  return w.start === null ? null : { start: w.start, end: w.start + w.durationMin * MIN }
-}
-
 export type Effort = 'very-easy' | 'easy' | 'comfortably-hard' | 'hard'
 
 export interface Step {

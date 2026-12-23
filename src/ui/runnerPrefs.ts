@@ -2,8 +2,8 @@ import type { Course, Destination, Point } from './travel'
 
 const KEY = 'runflex.runner'
 export const DEFAULT_PACE_SEC = 420
-export const MIN_PACE_SEC = 210
-export const MAX_PACE_SEC = 720
+const MIN_PACE_SEC = 210
+const MAX_PACE_SEC = 720
 const MAX_COURSES = 12
 const MAX_COURSE_POINTS = 400
 

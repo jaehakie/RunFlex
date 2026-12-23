@@ -10,7 +10,7 @@ import { isHard, workoutBlock } from './workouts'
 /** The run the runner picked from the suggestions for the time they have now. */
 export interface QuickChoice { workoutType: WorkoutType; durationMin: number }
 /** A recovery jog suggested after a hard effort stays this short. */
-export const RECOVERY_CAP_MIN = 30
+const RECOVERY_CAP_MIN = 30
 
 export type RunnerIntent = { kind: 'quick'; window: Interval; version: number } | { kind: 'restore'; decisionId: string; version: number }
 export const MAX_QUICK_MIN = 240
