@@ -3,8 +3,11 @@ import { stat } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { extname, resolve, sep } from 'node:path'
 import { createApi } from './api.mjs'
+import { createAccountApi } from './accounts.mjs'
 
-try { process.loadEnvFile('.env.local') } catch (error) { if (error.code !== 'ENOENT') throw error }
+for (const file of ['.env.local', '.env']) {
+  try { process.loadEnvFile(file) } catch (error) { if (error.code !== 'ENOENT') throw error }
+}
 
 const root = resolve('dist')
 const mime = new Map([
@@ -33,8 +36,12 @@ async function serve(req, res) {
 }
 
 const api = createApi(process.env)
+const accounts = createAccountApi(process.env, { purgeCalendar: api.purgeAccount })
 const host = process.env.RUNFLEX_HOST || '127.0.0.1'
 const port = Number(process.env.RUNFLEX_PORT || 4174)
-createServer((req, res) => { void api(req, res, () => serve(req, res)) }).listen(port, host, () => {
+const server = createServer((req, res) => { void accounts(req, res, () => api(req, res, () => serve(req, res))) })
+server.on('close', () => accounts.close())
+server.listen(port, host, () => {
   console.log(`RunFlex listening on http://${host}:${port}`)
 })
+for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => server.close())
