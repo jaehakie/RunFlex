@@ -1,10 +1,11 @@
-import { ArrowRight, BookOpen, CalendarClock, Check, Clock3, FlaskConical, Plane } from 'lucide-react'
+import { ArrowRight, BookOpen, CalendarClock, Check, Clock3, Plane, Sparkles } from 'lucide-react'
 import { contextOf } from '../core/engine'
 import { todayIndex } from '../core/slots'
 import { localDate } from '../core/time'
 import { scenarios } from '../data/scenarios'
 import type { Ui } from './App'
 import { cityOf, fmtDay, fmtTime, pick } from './i18n'
+import { FeatureLink, PageIntro } from './ScreenLayout'
 
 const SCENARIO_ICONS = { 'earlier-meeting': CalendarClock, 'exam-week': BookOpen, 'travel-weekend': Plane, 'workout-feedback': Check }
 
@@ -17,11 +18,7 @@ export function SimulateView({ ui }: { ui: Ui }) {
 
   return (
     <div className="stack">
-      <header className="page-heading feature-heading peach-heading">
-        <div className="section-icon peach"><FlaskConical size={23} aria-hidden="true" /></div>
-        <h1>{t.simulate.title}</h1>
-        <p className="muted">{t.simulate.intro}</p>
-      </header>
+      <PageIntro kicker={t.simulate.title} title={lang === 'ko' ? '일정이 바뀌면 어떻게 될까요?' : 'What if your schedule changes?'}>{t.simulate.intro}</PageIntro>
       <section className="card">
         <fieldset className="scenarios">
           <legend>{t.simulate.scenario}</legend>
@@ -46,10 +43,13 @@ export function SimulateView({ ui }: { ui: Ui }) {
             )
           })}
         </fieldset>
+        {ui.hasPersonalPlan && <button type="button" className="secondary wide scenario-return" onClick={() => { dispatch({ type: 'personal-plan' }); ui.navigate('today') }}>
+          {lang === 'ko' ? '내 러닝 계획으로 돌아가기' : 'Return to my running plan'}
+        </button>}
       </section>
 
-      {state.scenario.source !== 'google' && <section className="card simulation-steps">
-        <h2>{t.simulate.steps}</h2>
+      {!state.scenario.source && <section className="card simulation-steps">
+        <div className="section-heading split-heading"><h2>{t.simulate.steps}</h2>{steps.length > 0 && <span className="pill accent">{state.stepIndex} / {steps.length}</span>}</div>
         <p className="muted small simulation-time">
           <Clock3 size={15} aria-hidden="true" />{t.now} · {fmtDay(localDate(state.now, zone), lang)} {fmtTime(state.now, zone)} ({cityOf(zone, lang)})
         </p>
@@ -75,6 +75,7 @@ export function SimulateView({ ui }: { ui: Ui }) {
           }}>{t.simulate.reset}</button>
         </div>
       </section>}
+      {state.pending && <FeatureLink icon={Sparkles} title={t.today.review} onClick={() => ui.navigate(ui.destination ? 'travel-plan' : 'coach')} />}
     </div>
   )
 }

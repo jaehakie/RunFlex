@@ -69,3 +69,10 @@ export function violationText(s: AppState, lang: Lang, v: Violation): string {
   const text: (detail: string) => string = t.violation[v.code]
   return text('')
 }
+
+/** True when the runner asked for this proposal (an edit, a rest day, a quick run or a restoration) and no calendar change did. */
+export function runnerMade(pending: AppState['pending']): boolean {
+  if (!pending) return false
+  return Boolean(pending.intent || pending.editTarget ||
+    (pending.changes.length > 0 && pending.changes.every((change) => change.reason.code === 'user-edit' || change.reason.code === 'rest-chosen')))
+}
