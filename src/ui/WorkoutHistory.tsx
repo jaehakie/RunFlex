@@ -1,31 +1,39 @@
-import { ClipboardList } from 'lucide-react'
+import { useState } from 'react'
+import { plannedWorkout } from '../core/checkIn'
 import type { Ui } from './App'
-import { when } from './describe'
+import { CheckInForm } from './CheckInCard'
+import { fmtDay, fmtTime } from './i18n'
+import type { HistoryEntry } from './workspace'
 
-export function WorkoutHistory({ ui }: { ui: Ui }) {
-  const { state, lang, t } = ui
-  if (state.history.length === 0) return null
+export function WorkoutHistory({ ui, empty = false, entries: archive }: { ui: Ui; empty?: boolean; entries?: HistoryEntry[] }) {
+  const { lang, t } = ui
+  const [editing, setEditing] = useState<string>()
+  const entries = archive ?? ui.history()
+  if (entries.length === 0 && !empty) return null
   const copy = t.checkIn
-  const entries = [...state.history].sort((a, b) => b.start - a.start)
   return (
     <section className="card" aria-labelledby="history-title">
-      <div className="section-heading">
-        <div className="section-icon sage"><ClipboardList size={20} aria-hidden="true" /></div>
-        <h2 id="history-title">{copy.history}</h2>
-      </div>
-      <ul className="plain workout-history">
-        {entries.map((entry) => (
-          <li key={entry.workoutId}>
-            <p><strong>{t.workout[entry.workoutType]}</strong> <span className="pill">{copy.outcome[entry.outcome]}</span></p>
-            <p className="muted small">{when(state, lang, entry.dayId, entry.start)}</p>
+      <h2 id="history-title">{copy.history}</h2>
+      {entries.length ? <ul className="plain workout-history">
+        {entries.map((row) => {
+          const { log: entry, zone, scenarioId } = row
+          const key = `${scenarioId}:${entry.workoutId}`
+          return <li key={key}>
+            <p><strong>{t.workout[entry.workoutType]}</strong> <span className="pill">{copy.outcome[entry.outcome]}</span>
+              {entry.fileImport?.provider === 'garmin-tcx' && <span className="pill">Garmin TCX</span>}</p>
+            <p className="muted small">{fmtDay(entry.dayId, lang)} {fmtTime(entry.start, zone)}</p>
             <p>
               {entry.outcome === 'skipped' ? copy.reason[entry.reason] : `${t.min(entry.actualMin)} · ${copy.effortValue(entry.effort)}`}
             </p>
             {entry.outcome === 'shortened' && <p className="muted small">{copy.actualHint(t.min(entry.plannedMin))}</p>}
             {entry.note && <p className="history-note">{entry.note}</p>}
+            {!archive && (editing === key ? <>
+              <CheckInForm ui={ui} workout={plannedWorkout(entry)} record={row} onFinish={() => setEditing(undefined)} />
+              <button type="button" className="link" onClick={() => setEditing(undefined)}>{lang === 'ko' ? '정정 취소' : 'Cancel correction'}</button>
+            </> : <button type="button" className="link" onClick={() => setEditing(key)}>{lang === 'ko' ? '기록 정정' : 'Correct check-in'}</button>)}
           </li>
-        ))}
-      </ul>
+        })}
+      </ul> : <p className="muted">{lang === 'ko' ? '아직 기록한 운동이 없어요.' : 'Your logged workouts will appear here.'}</p>}
     </section>
   )
 }

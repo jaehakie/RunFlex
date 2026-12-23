@@ -1,34 +1,37 @@
-import { Activity, Droplet, Flag } from 'lucide-react'
-import { taskStatus } from '../core/tasks'
+import { Activity, Droplet } from 'lucide-react'
+import { taskStatus, taskWorkout } from '../core/tasks'
 import type { PrepTask, Workout } from '../core/types'
 import type { Ui } from './App'
 import { workoutWhen } from './describe'
+import { travelZone } from './travel'
 
-export function TaskCard({ ui }: { ui: Ui }) {
+export function TaskCard({ ui, showProgress = false, compare = true }: { ui: Ui; showProgress?: boolean; compare?: boolean }) {
   const { state, dispatch, lang, t } = ui
-  if (state.tasks.length === 0) return null
+  if (state.tasks.length === 0) return showProgress ? <p className="card muted">{lang === 'ko' ? '이번 주에 추적할 준비 과제가 없어요.' : 'There are no race preparation tasks this week.'}</p> : null
+  const done = state.tasks.filter((task) => taskStatus(task, state.plan.workouts, state.now) === 'done').length
 
   const describe = (task: PrepTask, workouts: Workout[]) => {
-    const status = taskStatus(task, workouts)
-    const carrier = workouts.find((w) => w.id === task.workoutId)
+    const status = taskStatus(task, workouts, state.now)
+    const carrier = taskWorkout(task, workouts, state.now)
     const text = status === 'open' && task.result === 'not-done'
       ? t.tasks.notDone
-      : t.tasks.status[status](carrier ? workoutWhen(state, lang, carrier, ui.destination?.zone) : '')
+      : t.tasks.status[status](carrier ? workoutWhen(state, lang, carrier, travelZone(ui.trips, ui.destination, carrier.start)) : '')
     return { status, text }
   }
 
   return (
     <section className="card" aria-labelledby="tasks-title">
       <div className="section-heading">
-        <div className="section-icon peach"><Flag size={20} aria-hidden="true" /></div>
         <h2 id="tasks-title">{t.tasks.title}</h2>
+        {showProgress && <span className="pill accent">{done} / {state.tasks.length}</span>}
       </div>
+      {showProgress && <progress value={done} max={state.tasks.length} aria-label={t.tasks.title} />}
       <ul className="tasks">
         {state.tasks.map((task) => {
           const accepted = describe(task, state.plan.workouts)
-          const proposed = state.pending ? describe(task, state.pending.workouts) : null
+          const proposed = compare && state.pending ? describe(task, state.pending.workouts) : null
           const changed = proposed && proposed.text !== accepted.text
-          const canRecord = accepted.status === 'ran' || task.result === 'not-done'
+          const canRecord = !state.preparation && (accepted.status === 'ran' || task.result === 'not-done')
           const Icon = task.kind === 'fueling-rehearsal' ? Droplet : Activity
           return (
             <li key={task.id} className={`task task-${accepted.status}`}>
