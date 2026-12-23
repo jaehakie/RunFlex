@@ -1,8 +1,33 @@
+# Dependencies and build output
 node_modules
 dist
 dev-dist
-*.local
+coverage
+
+# Secrets: API keys, OAuth secrets and signing keys stay on this machine
 .env
 .env.*
 !.env.example
+*.local
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+
+# Data the server writes while it runs (accounts, calendar sessions)
+.runflex/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Not part of the program
+presentation/
+
+# OS, editor and tool files
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.claude/
+*.log
