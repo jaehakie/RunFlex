@@ -13,8 +13,9 @@ export default function TravelMap({ course, label }: { course: Course; label: st
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(view)
-    const line = polyline(course.coordinates, { color: '#075aa3', weight: 5 }).addTo(view)
-    circleMarker(course.origin, { radius: 7, color: '#fff', fillColor: '#075aa3', fillOpacity: 1 }).addTo(view)
+    polyline(course.coordinates, { color: '#fff', weight: 8, interactive: false }).addTo(view)
+    const line = polyline(course.coordinates, { color: '#326747', weight: 5 }).addTo(view)
+    circleMarker(course.origin, { radius: 7, color: '#fff', fillColor: '#326747', fillOpacity: 1 }).addTo(view)
     for (const stop of course.landmarks) {
       circleMarker(stop.point, { radius: 6, color: '#fff', fillColor: '#8a4510', fillOpacity: 1 }).addTo(view)
     }
