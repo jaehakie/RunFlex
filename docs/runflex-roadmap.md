@@ -102,7 +102,7 @@ RF-01부터 RF-05까지 구현했다. 실제 Google 계정 두 개로 진행하�
 ## 참고
 
 - [기존 제품 방향과 평가 기준](../plan.md)
-- [주간 계획 및 기록 저장 코드](../src/ui/workspace.ts)
+- [주간 계획 및 기록 저장 코드](../src/ui/state/workspace.ts)
 - [첫 계획 생성 로직](../src/data/trainingSetup.ts)
 - [일정 변경과 운동 재배치 로직](../src/core/planner.ts)
 - [러닝 훈련 자료](running-training-references.md)

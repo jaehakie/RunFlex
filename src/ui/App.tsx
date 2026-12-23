@@ -3,40 +3,40 @@ import { lazy, Suspense, useEffect, useReducer, useRef, useState } from 'react'
 import { contextOf, type AppState } from '../core/engine'
 import { canCheckIn } from '../core/checkIn'
 import type { CalendarEvent, Lang, PrepMiss } from '../core/types'
-import { calendarProblemText, useCalendar } from './calendar'
-import { runnerMade } from './describe'
-import { messages, type Messages } from './i18n'
-import { RaceSettings, SettingsView } from './SettingsView'
-import { TodayView } from './TodayView'
-import { sydney, type Destination } from './travel'
-import { loadPrefs, savePrefs, type RunnerPrefs } from './runnerPrefs'
-import { WeekView } from './WeekView'
-import { canReviewEmptyPlan, changeHistory, loadWorkspace, manualEventsFor, preparationMiss, previousWeek, saveWorkspace, updateWorkspace, workspaceHistory, type HistoryEntry, type WorkspaceAction } from './workspace'
+import { calendarProblemText, useCalendar } from './state/calendar'
+import { runnerMade } from './text/describe'
+import { messages, type Messages } from './text/i18n'
+import { RaceSettings, SettingsView } from './screens/SettingsView'
+import { TodayView } from './screens/TodayView'
+import { sydney, type Destination } from './state/travel'
+import { loadPrefs, savePrefs, type RunnerPrefs } from './state/runnerPrefs'
+import { WeekView } from './screens/WeekView'
+import { canReviewEmptyPlan, changeHistory, loadWorkspace, manualEventsFor, preparationMiss, previousWeek, saveWorkspace, updateWorkspace, workspaceHistory, type HistoryEntry, type WorkspaceAction } from './state/workspace'
 import { briefingOf } from '../core/briefing'
-import { Brand, FeatureLink, MoreLink, PageIntro, TopBar } from './ScreenLayout'
-import { ProposalCard } from './ProposalCard'
-import { CheckInCard } from './CheckInCard'
-import { WorkoutHistory } from './WorkoutHistory'
-import { CalendarSettings } from './CalendarSettings'
-import { useAccount } from './useAccount'
-import { PushSettings, usePushAlerts } from './pushAlerts'
-import { PreparationHistory, PreparationView } from './PreparationView'
-import { TravelCard } from './TravelCard'
-import { TravelPlanView } from './TravelPlanView'
-import { Onboarding } from './Onboarding'
-import { ConnectionView, ConflictView, NotificationView, ProfileView, WorkoutDetail } from './JourneyViews'
-import { inTrip, loadTrips, saveTrips, tripAt, tripKey, type Trip } from './travel'
+import { Brand, FeatureLink, MoreLink, PageIntro, TopBar } from './components/ScreenLayout'
+import { ProposalCard } from './components/ProposalCard'
+import { CheckInCard } from './components/CheckInCard'
+import { WorkoutHistory } from './components/WorkoutHistory'
+import { CalendarSettings } from './components/CalendarSettings'
+import { useAccount } from './state/useAccount'
+import { PushSettings, usePushAlerts } from './components/pushAlerts'
+import { PreparationHistory, PreparationView } from './screens/PreparationView'
+import { TravelCard } from './components/TravelCard'
+import { TravelPlanView } from './screens/TravelPlanView'
+import { Onboarding } from './screens/Onboarding'
+import { ConnectionView, ConflictView, NotificationView, ProfileView, WorkoutDetail } from './screens/JourneyViews'
+import { inTrip, loadTrips, saveTrips, tripAt, tripKey, type Trip } from './state/travel'
 import { calendarWeek } from '../data/scenarios'
 import type { TrainingSetup } from '../data/trainingSetup'
 import type { RaceDayRecord } from '../data/raceDay'
 
-const CalendarFileImport = lazy(() => import('./CalendarFileImport').then((module) => ({ default: module.CalendarFileImport })))
-const WorkoutFileImport = lazy(() => import('./WorkoutFileImport').then((module) => ({ default: module.WorkoutFileImport })))
-const AccountPanel = lazy(() => import('./AccountPanel').then((module) => ({ default: module.AccountPanel })))
-const ChangeHistory = lazy(() => import('./FinalExperiences').then((module) => ({ default: module.ChangeHistory })))
-const RaceDay = lazy(() => import('./FinalExperiences').then((module) => ({ default: module.RaceDay })))
-const SchedulePreview = lazy(() => import('./FinalExperiences').then((module) => ({ default: module.SchedulePreview })))
-const SimulateView = lazy(() => import('./SimulateView').then((module) => ({ default: module.SimulateView })))
+const CalendarFileImport = lazy(() => import('./components/CalendarFileImport').then((module) => ({ default: module.CalendarFileImport })))
+const WorkoutFileImport = lazy(() => import('./components/WorkoutFileImport').then((module) => ({ default: module.WorkoutFileImport })))
+const AccountPanel = lazy(() => import('./components/AccountPanel').then((module) => ({ default: module.AccountPanel })))
+const ChangeHistory = lazy(() => import('./screens/FinalExperiences').then((module) => ({ default: module.ChangeHistory })))
+const RaceDay = lazy(() => import('./screens/FinalExperiences').then((module) => ({ default: module.RaceDay })))
+const SchedulePreview = lazy(() => import('./screens/FinalExperiences').then((module) => ({ default: module.SchedulePreview })))
+const SimulateView = lazy(() => import('./screens/SimulateView').then((module) => ({ default: module.SimulateView })))
 
 export interface Ui {
   state: AppState

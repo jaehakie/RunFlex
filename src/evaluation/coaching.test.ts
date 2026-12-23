@@ -9,7 +9,7 @@ import { MIN, zonedToInstant } from '../core/time'
 import type { CalendarEvent, PrepTaskKind, Workout } from '../core/types'
 import { scenarios } from '../data/scenarios'
 import { defaultSetup, trainingBasis } from '../data/trainingSetup'
-import { loadWorkspace, saveWorkspace, updateWorkspace, type Workspace } from '../ui/workspace'
+import { loadWorkspace, saveWorkspace, updateWorkspace, type Workspace } from '../ui/state/workspace'
 import { askAssistant, type Suggestion } from './assistant'
 
 function samples() {
