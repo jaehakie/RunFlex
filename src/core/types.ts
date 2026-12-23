@@ -26,6 +26,13 @@ export interface Workout {
 
 export type PrepTaskKind = 'fueling-rehearsal' | 'late-run-check'
 
+export interface PrepMiss {
+  dayId: string
+  zone: string
+  start: Instant | null
+  reason: 'skipped' | 'canceled' | 'unlogged'
+}
+
 /** A race preparation task rides on a workout and needs that workout to be long enough. */
 export interface PrepTask {
   id: string
@@ -33,6 +40,7 @@ export interface PrepTask {
   workoutId: string
   minDurationMin: number
   result?: TaskResult
+  tracked?: boolean
 }
 
 /** `ran` means the carrying workout is completed and the outcome is waiting to be recorded. */
@@ -41,7 +49,7 @@ export type TaskResult = 'done' | 'not-done'
 
 export type SkipReason = 'assignment' | 'schedule' | 'fatigue' | 'other'
 
-export type CheckInInput = { note?: string } & (
+export type CheckInInput = { note?: string; fileImport?: { provider: 'garmin-tcx'; start: Instant } } & (
   | { outcome: 'completed' | 'shortened'; actualMin: number; effort: number; taskResults?: Record<string, TaskResult> }
   | { outcome: 'skipped'; reason: SkipReason }
 )
@@ -54,6 +62,7 @@ export type WorkoutLog = CheckInInput & {
   start: Instant
   /** The upcoming session selected when the runner reported fatigue. */
   recoveryTargetId?: string
+  preparation?: { race: RaceGoal; tasks: PrepTask[] }
 }
 
 export interface CalendarEvent {
@@ -76,20 +85,47 @@ export interface LocalWindow {
   endMin: number
 }
 
+export interface Availability {
+  weekdays: Partial<Record<number, LocalWindow[]>>
+  exceptions: { from: string; to: string; windows: LocalWindow[] }[]
+}
+
+export interface TrainingBasis {
+  longest: number
+  easy: number
+  /** One run of the week that is longer than the usual easy run, while the runner builds up to a long run. */
+  stretch?: number
+  /** How far past `longest` a run may go where 10% of it is less. A week saved before this step has none and keeps the 10% line. */
+  spikeStepMin?: number
+  /** The easy run in the last six days before a race. A week saved before this rule has none and keeps `easy` there. */
+  raceWeekEasy?: number
+  recover: boolean
+  shortEasyRuns?: boolean
+  evidence?: { runs: number; easyRuns: number; longest: 'logs' | 'reported' | 'default'; easy: 'logs' | 'reported' | 'default';
+    recovery?: { day: string; reason: 'fatigue' | 'effort'; until: number; effort?: number } }
+}
+
 export interface RaceGoal {
+  id?: string
   name: LocalizedText
   date: string
-  goal: 'finish'
+  goal: 'finish' | 'consistency'
 }
 
 export interface Profile {
   race: RaceGoal
   homeZone: string
   preferred: { weekday: LocalWindow[]; weekend: LocalWindow[] }
+  preferredDays?: number[]
+  availability?: Availability
   /** Earliest preparation start and latest cleanup end the coach will ever suggest. */
   dayWindow: LocalWindow
   longestRunLast30dMin: number
   typicalEasyMin: number
+  shortEasyRuns?: boolean
+  /** Minutes a run may go past the longest recent run where 10% of it is less. Without it the 10% line applies alone. */
+  spikeStepMin?: number
+  raceAwareScheduling?: boolean
 }
 
 export interface Settings {

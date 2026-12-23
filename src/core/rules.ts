@@ -1,6 +1,6 @@
 import { contains, overlaps, zonedToInstant } from './time'
-import { dayIndex, isBlocking } from './slots'
-import type { PlanContext, Workout } from './types'
+import { dayIndex, isBlocking, raceLimit } from './slots'
+import type { PlanContext, Profile, Workout, WorkoutType } from './types'
 import { isHard, workoutBlock } from './workouts'
 
 // Default training rules. docs/running-training-references.md and progress.md record where each
@@ -8,14 +8,25 @@ import { isHard, workoutBlock } from './workouts'
 
 /** Below this an easy run is not worth the preparation; the coach suggests rest. */
 export const MIN_RUN_MIN = 20
+export const MIN_SHORT_EASY_MIN = 5
 /** A long run shortened below this is dropped for the week. */
 export const MIN_LONG_MIN = 60
 /** A run more than 10% longer than the longest run of the past 30 days is a distance spike. */
 export const SPIKE_RATIO = 1.1
+/**
+ * Under 50 minutes 10% is less than one 5-minute step, so a run may be one step longer instead. A RunFlex assumption.
+ * It applies to weeks planned with it: `Profile.spikeStepMin`.
+ */
+export const SPIKE_STEP_MIN = 5
 /** Guideline share of weekly running for the long run. Shown as a note and never enforced. */
 export const LONG_SHARE_GUIDE = 0.3
 
+export function minimumRunMin(profile: Profile, type: WorkoutType): number {
+  return profile.shortEasyRuns && (type === 'easy' || type === 'recovery') ? MIN_SHORT_EASY_MIN : MIN_RUN_MIN
+}
+
 export type ViolationCode =
+  | 'runner-intent'
   | 'in-past'
   | 'outside-day-window'
   | 'overlap-event'
@@ -27,6 +38,8 @@ export type ViolationCode =
   | 'hard-adjacent'
   | 'multiple-long'
   | 'completed-changed'
+  | 'race-date'
+  | 'long-run-taper'
 
 export interface Violation {
   code: ViolationCode
@@ -52,8 +65,13 @@ export function longestRecentRunMin(ctx: PlanContext, workouts: Workout[]): numb
   return Math.max(ctx.profile.longestRunLast30dMin, ...completed)
 }
 
+/** How long a run may be before it counts as a distance spike, after a longest recent run of `longest` minutes. */
+export function spikeAllowanceMin(longest: number, stepMin = SPIKE_STEP_MIN): number {
+  return Math.max(longest * SPIKE_RATIO, longest + stepMin)
+}
+
 export function spikeLimitMin(ctx: PlanContext, workouts: Workout[]): number {
-  return longestRecentRunMin(ctx, workouts) * SPIKE_RATIO
+  return spikeAllowanceMin(longestRecentRunMin(ctx, workouts), ctx.profile.spikeStepMin ?? 0)
 }
 
 /** A hard workout on the day before or after `dayIdx`, ignoring the given workouts. */
@@ -87,6 +105,8 @@ export function validatePlan(ctx: PlanContext, workouts: Workout[], base: Workou
     }
 
     const day = ctx.days.find((d) => d.id === w.dayId)!
+    const raceViolation = raceLimit(ctx.profile, day.id, w.type)
+    if (raceViolation) violations.push({ code: raceViolation, workoutId: w.id, severity: 'block' })
     const window = {
       start: zonedToInstant(day.id, ctx.profile.dayWindow.startMin, day.zone),
       end: zonedToInstant(day.id, ctx.profile.dayWindow.endMin, day.zone),
@@ -99,7 +119,7 @@ export function validatePlan(ctx: PlanContext, workouts: Workout[], base: Workou
       violations.push({ code: 'unavailable-range', workoutId: w.id, severity: 'block' })
     }
 
-    if (w.durationMin < MIN_RUN_MIN) violations.push({ code: 'too-short', workoutId: w.id, severity: 'block' })
+    if (w.durationMin < minimumRunMin(ctx.profile, w.type)) violations.push({ code: 'too-short', workoutId: w.id, severity: 'block' })
     if (w.durationMin > spikeLimit) {
       violations.push({ code: 'spike', workoutId: w.id, severity: mode === 'engine' ? 'block' : 'warn' })
     }

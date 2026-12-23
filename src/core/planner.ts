@@ -1,4 +1,4 @@
-import { MIN_LONG_MIN, MIN_RUN_MIN, hardNeighbour, validatePlan } from './rules'
+import { MIN_LONG_MIN, hardNeighbour, minimumRunMin, validatePlan } from './rules'
 import {
   GRID_MIN,
   classifyBlock,
@@ -7,6 +7,7 @@ import {
   isBlocking,
   isUncertain,
   maxDurationOn,
+  raceLimit,
   todayIndex,
   type Placement,
 } from './slots'
@@ -17,7 +18,7 @@ import { isHard, workoutBlock } from './workouts'
 
 /** Why a workout changed. The UI turns the code into a sentence in the runner's language. */
 export interface Reason {
-  code: 'conflict' | 'swap' | 'filler' | 'opportunity' | 'user-edit' | 'rest-chosen' | 'high-effort' | 'fatigue'
+  code: 'conflict' | 'race-date' | 'swap' | 'filler' | 'opportunity' | 'user-edit' | 'rest-chosen' | 'high-effort' | 'fatigue' | 'preferences' | 'quick-time' | 'restore-plan'
   /** The calendar event that caused a conflict. */
   eventId?: string
   /** The workout this one made room for, or stands in for. */
@@ -103,7 +104,7 @@ const typeRank = (w: Workout) => (w.plannedType === 'long' ? 0 : isHard(w.planne
  * or interval session becomes an easy run in the time left, then is dropped. Easy runs stay on
  * their day, shortened if needed, or become a rest day.
  */
-export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]): Draft | null {
+export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[], recheckPreferred = false): Draft | null {
   const today = todayIndex(ctx)
   const work = base.map((w) => ({ ...w }))
   const reasons: Record<string, Reason> = {}
@@ -115,6 +116,21 @@ export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]
   for (const c of findConflicts(ctx, base)) {
     const w = byId(c.workoutId)!
     queue.push({ id: w.id, reason: { code: 'conflict', eventId: c.eventId }, preferDayIdx: dayIndex(ctx, w.dayId!) })
+    w.start = null
+    w.dayId = null
+  }
+  for (const w of work) {
+    if (w.status !== 'planned' || w.start === null || w.start < ctx.now || !w.dayId || !raceLimit(ctx.profile, w.dayId, w.type)) continue
+    queue.push({ id: w.id, reason: { code: 'race-date' }, preferDayIdx: dayIndex(ctx, w.dayId) })
+    w.start = null
+    w.dayId = null
+  }
+  if (recheckPreferred) for (const w of work) {
+    if (w.status !== 'planned' || !w.dayId || w.start === null || w.start < ctx.now) continue
+    const index = dayIndex(ctx, w.dayId)
+    const block = workoutBlock(w, ctx.settings)!
+    if (block.start < ctx.now || classifyBlock(ctx, ctx.days[index]!, block).level === 'confirmed') continue
+    queue.push({ id: w.id, reason: { code: 'preferences' }, preferDayIdx: index })
     w.start = null
     w.dayId = null
   }
@@ -159,6 +175,7 @@ export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]
     const days = []
     for (let dayIdx = Math.max(0, today); dayIdx < ctx.days.length; dayIdx++) {
       const dayId = ctx.days[dayIdx]!.id
+      if (raceLimit(ctx.profile, dayId, w.plannedType)) continue
       const others = work.filter((o) => o.id !== w.id && o.status !== 'dropped' && o.dayId === dayId)
       if (others.length > 1) continue
       const other = others[0]
@@ -188,7 +205,8 @@ export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]
       days.flatMap((d) => {
         const durationMin = durationOn(d)
         if (durationMin <= 0) return []
-        const placement = findPlacements(ctx, ctx.days[d.dayIdx]!, work, durationMin, { ignoreIds: d.ignoreIds, targetMin })[0]
+        const placement = findPlacements(ctx, ctx.days[d.dayIdx]!, work, durationMin, { ignoreIds: d.ignoreIds, targetMin })
+          .find((candidate) => req.reason.code !== 'preferences' || confirmed(candidate))
         return placement ? [{ placement, dayIdx: d.dayIdx, swap: d.swap }] : []
       })
 
@@ -215,7 +233,8 @@ export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]
     if (w.plannedType === 'long') {
       const minimum = Math.max(MIN_LONG_MIN, minTaskDuration)
       const shorter = optionsFor((d) => {
-        const max = maxDurationOn(ctx, ctx.days[d.dayIdx]!, work, { ignoreIds: d.ignoreIds, cap: w.plannedDurationMin - GRID_MIN })
+        const max = maxDurationOn(ctx, ctx.days[d.dayIdx]!, work, { ignoreIds: d.ignoreIds, cap: w.plannedDurationMin - GRID_MIN,
+          confirmedOnly: req.reason.code === 'preferences' })
         return max >= minimum ? max : 0
       }).sort((a, b) => b.placement.durationMin - a.placement.durationMin || better(a, b))[0]
       if (shorter) return commit(shorter)
@@ -230,13 +249,26 @@ export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]
     if (day && originIdx >= today && dayIsEmpty) {
       const opts = { ignoreIds: [w.id], targetMin }
       const max = maxDurationOn(ctx, day, work, { ...opts, cap: ctx.profile.typicalEasyMin, confirmedOnly: true })
-      const placement = max >= MIN_RUN_MIN ? findPlacements(ctx, day, work, max, opts).find(confirmed) : undefined
+      const placement = max >= minimumRunMin(ctx.profile, 'easy') ? findPlacements(ctx, day, work, max, opts).find(confirmed) : undefined
       if (placement) return place(w, placement, 'easy', req.reason)
     }
     drop(w, req.reason)
   }
 
   const placeEasy = (w: Workout, req: Request): void => {
+    if (req.reason.code === 'preferences') {
+      const origin = req.preferDayIdx ?? today
+      const days = ctx.days.slice(today).sort((a, b) => Math.abs(dayIndex(ctx, a.id) - origin) - Math.abs(dayIndex(ctx, b.id) - origin))
+      for (const day of days) {
+        if (work.some((other) => other.id !== w.id && other.status !== 'dropped' && other.dayId === day.id)) continue
+        const opts = { ignoreIds: [w.id], targetMin: w.usualStartMin }
+        const fit = maxDurationOn(ctx, day, work, { ...opts, cap: w.plannedDurationMin, confirmedOnly: true })
+        if (fit < minimumRunMin(ctx.profile, w.plannedType)) continue
+        const slot = findPlacements(ctx, day, work, fit, opts).find(confirmed)
+        if (slot) return place(w, slot, w.plannedType, req.reason)
+      }
+      return drop(w, req.reason)
+    }
     const day = req.preferDayIdx !== null && req.preferDayIdx >= today ? ctx.days[req.preferDayIdx] : undefined
     const dayIsEmpty = day && !work.some((o) => o.id !== w.id && o.status !== 'dropped' && o.dayId === day.id)
     if (!day || !dayIsEmpty) return drop(w, req.reason)
@@ -247,7 +279,7 @@ export function planChanges(ctx: PlanContext, base: Workout[], tasks: PrepTask[]
     if (fullConfirmed) return place(w, fullConfirmed, w.plannedType, req.reason)
 
     const max = maxDurationOn(ctx, day, work, { ...opts, cap: w.plannedDurationMin - GRID_MIN, confirmedOnly: true })
-    const shorter = max >= MIN_RUN_MIN ? findPlacements(ctx, day, work, max, opts).find(confirmed) : undefined
+    const shorter = max >= minimumRunMin(ctx.profile, w.plannedType) ? findPlacements(ctx, day, work, max, opts).find(confirmed) : undefined
     if (shorter) return place(w, shorter, w.plannedType, req.reason)
 
     if (full[0]) return place(w, full[0], w.plannedType, req.reason)
@@ -288,7 +320,7 @@ function addFillerToday(ctx: PlanContext, base: Workout[], work: Workout[], reas
   if (work.some((w) => w.status !== 'dropped' && w.dayId === day.id)) return
 
   const max = maxDurationOn(ctx, day, work, { cap: ctx.profile.typicalEasyMin, confirmedOnly: true })
-  const placement = max >= MIN_RUN_MIN ? findPlacements(ctx, day, work, max).find(confirmed) : undefined
+  const placement = max >= minimumRunMin(ctx.profile, 'easy') ? findPlacements(ctx, day, work, max).find(confirmed) : undefined
   if (!placement) return
 
   const id = `filler-${day.id}`

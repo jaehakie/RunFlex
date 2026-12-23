@@ -1,5 +1,6 @@
 import {
   MIN,
+  addDays,
   ceilTo,
   dayRange,
   floorTo,
@@ -8,15 +9,23 @@ import {
   minutesOfDay,
   overlaps,
   subtract,
+  weekdayOf,
   zonedToInstant,
   type Instant,
   type Interval,
 } from './time'
-import type { CalendarEvent, PlanContext, PlanDay, Workout } from './types'
+import type { CalendarEvent, PlanContext, PlanDay, Profile, Workout, WorkoutType } from './types'
 import { blockOf, bufferSplit, workoutBlock } from './workouts'
 
 /** Every suggested time sits on this grid. */
 export const GRID_MIN = 5
+
+export function raceLimit(profile: Profile, dayId: string, type: WorkoutType): 'race-date' | 'long-run-taper' | null {
+  if (!profile.raceAwareScheduling || profile.race.goal !== 'finish') return null
+  if (dayId >= profile.race.date) return 'race-date'
+  if (type === 'long' && addDays(dayId, 7) > profile.race.date) return 'long-run-taper'
+  return null
+}
 
 export function dayIndex(ctx: PlanContext, dayId: string): number {
   return ctx.days.findIndex((d) => d.id === dayId)
@@ -35,6 +44,20 @@ function localInterval(day: PlanDay, startMin: number, endMin: number): Interval
 }
 
 export function preferredWindows(ctx: PlanContext, day: PlanDay): Interval[] {
+  const weekday = weekdayOf(day.id)
+  const rules = ctx.profile.availability
+  const exception = rules?.exceptions.findLast((item) => item.from <= day.id && day.id <= item.to)
+  const override = exception?.windows ?? rules?.weekdays[weekday]
+  if (override) {
+    const merged: Interval[] = []
+    for (const window of override.map((w) => localInterval(day, w.startMin, w.endMin)).sort((a, b) => a.start - b.start)) {
+      const previous = merged.at(-1)
+      if (previous && window.start <= previous.end) previous.end = Math.max(previous.end, window.end)
+      else merged.push(window)
+    }
+    return merged
+  }
+  if (ctx.profile.preferredDays && !ctx.profile.preferredDays.includes(weekday)) return []
   const windows = isWeekend(day.id) ? ctx.profile.preferred.weekend : ctx.profile.preferred.weekday
   return windows.map((w) => localInterval(day, w.startMin, w.endMin))
 }
@@ -54,6 +77,7 @@ export function isUncertain(ctx: PlanContext, e: CalendarEvent): boolean {
  * events, time the runner ruled out, and the blocks of other workouts on that day.
  */
 export function freeIntervals(ctx: PlanContext, day: PlanDay, workouts: Workout[], ignoreIds: string[] = []): Interval[] {
+  if (raceLimit(ctx.profile, day.id, 'easy')) return []
   const window = localInterval(day, ctx.profile.dayWindow.startMin, ctx.profile.dayWindow.endMin)
   const start = Math.max(window.start, ctx.now)
   if (start >= window.end) return []

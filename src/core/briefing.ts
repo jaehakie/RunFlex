@@ -2,7 +2,7 @@ import { contextOf, type AppState } from './engine'
 import { findConflicts, type Conflict } from './planner'
 import { classifyBlock, freeIntervals, todayIndex, type Certainty } from './slots'
 import { taskStatus } from './tasks'
-import { contains, localDate, type Interval } from './time'
+import { contains, daysBetween, localDate, type Interval } from './time'
 import type { PlanDay, PrepTask, TaskStatus, Workout } from './types'
 import { blockOf, structureOf, type Step } from './workouts'
 
@@ -28,10 +28,6 @@ export interface Briefing {
   daysToRace: number
   week: { doneMin: number; totalMin: number; doneCount: number; totalCount: number }
   tasks: { task: PrepTask; status: TaskStatus; workout: Workout | undefined }[]
-}
-
-function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 }
 
 /** Brief the accepted plan by default, or an explicitly selected preview. */
@@ -71,7 +67,7 @@ export function briefingOf(s: AppState, workouts = s.plan.workouts, displayZone?
     status,
     today,
     next,
-    daysToRace: day ? daysBetween(day.id, s.race.date) : 0,
+    daysToRace: day && s.race.date ? daysBetween(day.id, s.race.date) : 0,
     week: {
       doneMin: done.reduce((sum, w) => sum + w.durationMin, 0),
       totalMin: active.reduce((sum, w) => sum + w.durationMin, 0),

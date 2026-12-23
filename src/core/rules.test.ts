@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { longRunShare, spikeLimitMin, validatePlan } from './rules'
-import { FRI, MON, SAT, SUN, THU, TUE, WED, at, event, makeCtx, workout } from './testkit'
+import { FRI, MON, SAT, SUN, THU, TUE, WED, at, event, makeCtx, testProfile, workout } from './testkit'
 import type { Workout } from './types'
 
 const week = (): Workout[] => [
@@ -115,6 +115,26 @@ describe('validatePlan', () => {
     it('raises the limit after a longer run is completed this week', () => {
       const plan = replace(week(), 'long', { status: 'completed', durationMin: 100 })
       expect(spikeLimitMin(makeCtx(), plan)).toBeCloseTo(110)
+    })
+
+    it('allows one 5-minute step where 10% of the longest run is less than that', () => {
+      const after = (longestRunLast30dMin: number, spikeStepMin: number | undefined = 5) =>
+        makeCtx({ profile: { ...testProfile, longestRunLast30dMin, typicalEasyMin: 20, spikeStepMin } })
+      const run = (durationMin: number) => [workout('easy', 'easy', TUE, '18:30', durationMin)]
+      expect(spikeLimitMin(after(25), [])).toBe(30)
+      expect(codes(after(25), run(30), [])).toEqual([])
+      expect(validatePlan(after(25), run(35), [], 'engine')).toEqual([{ code: 'spike', workoutId: 'easy', severity: 'block' }])
+      expect(validatePlan(after(25), run(35), [], 'edit')).toEqual([{ code: 'spike', workoutId: 'easy', severity: 'warn' }])
+      expect(spikeLimitMin(after(49), [])).toBe(54)
+      // From 50 minutes 10% is the larger of the two.
+      expect(spikeLimitMin(after(50), [])).toBeCloseTo(55)
+      expect(spikeLimitMin(after(60), [])).toBeCloseTo(66)
+    })
+
+    it('keeps the 10% line for a week planned before the 5-minute step', () => {
+      const ctx = makeCtx({ profile: { ...testProfile, longestRunLast30dMin: 25, typicalEasyMin: 20 } })
+      expect(spikeLimitMin(ctx, [])).toBeCloseTo(27.5)
+      expect(codes(ctx, [workout('easy', 'easy', TUE, '18:30', 30)], [])).toEqual(['spike'])
     })
   })
 })

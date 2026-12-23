@@ -211,6 +211,16 @@ describe('editing a proposal', () => {
     expect(planned(applied, 'long')).toMatchObject({ start: at(SUN, '14:30'), durationMin: 90 })
   })
 
+  it('turns a long run cut below an hour into an easy run, and lifts a run renamed to long up to an hour', () => {
+    const cut = reduce(answered, { type: 'edit', workoutId: 'long', startMin: 14 * 60 + 30, durationMin: 40 })
+    expect(proposed(cut, 'long')).toMatchObject({ type: 'easy', durationMin: 40, plannedType: 'long' })
+    expect(cut.pending!.changes.find((c) => c.workoutId === 'long')?.kind).toBe('convert')
+    const back = reduce(cut, { type: 'edit', workoutId: 'long', workoutType: 'long' })
+    expect(proposed(back, 'long')).toMatchObject({ type: 'long', durationMin: 60 })
+    const kept = reduce(answered, { type: 'edit', workoutId: 'long', startMin: 14 * 60 + 30, durationMin: 60 })
+    expect(proposed(kept, 'long')).toMatchObject({ type: 'long', durationMin: 60 })
+  })
+
   it('refuses to apply an edit that runs into a busy event', () => {
     const edited = reduce(answered, { type: 'edit', workoutId: 'long', startMin: 17 * 60 })
     expect(edited.pending!.violations).toMatchObject([{ code: 'overlap-event', eventId: 'call', severity: 'block' }])
@@ -267,6 +277,13 @@ describe('changing the buffer', () => {
     expect(s.settings.bufferMin).toBe(30)
     // 40 minutes no longer holds a 20-minute run plus a 30-minute buffer.
     expect(proposed(s, 'easy-sun').status).toBe('dropped')
+  })
+
+  it('confirms a change that leaves the plan as it is', () => {
+    const s = run(initState(scenario()), { type: 'set-buffer', bufferMin: 10 })
+    expect(s.pending).toBeNull()
+    expect(s.notice).toBe('buffer-saved')
+    expect(reduce(s, { type: 'set-buffer', bufferMin: 10 })).toBe(s)
   })
 })
 

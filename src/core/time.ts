@@ -77,6 +77,10 @@ export function addDays(date: string, n: number): string {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
 }
 
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / (DAY_MIN * MIN))
+}
+
 export function dayRange(date: string, zone: string): Interval {
   return { start: zonedToInstant(date, 0, zone), end: zonedToInstant(addDays(date, 1), 0, zone) }
 }
